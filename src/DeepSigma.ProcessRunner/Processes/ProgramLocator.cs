@@ -112,11 +112,26 @@ public static class ProgramLocator
 
         if (!info.Exists) return false;
 
+        // Symbolic links report their own size (0 on Windows), not their target's. winget installs every
+        // tool as one (WinGet\Links\rg.exe -> WinGet\Packages\...\rg.exe), so judge the final target instead.
+        // A broken link is not runnable.
+        if (info.LinkTarget is not null)
+        {
+            try
+            {
+                if (info.ResolveLinkTarget(returnFinalTarget: true) is not FileInfo { Exists: true } target)
+                    return false;
+                info = target;
+            }
+            catch (IOException) { return false; }
+        }
+
         if (System.OperatingSystem.IsWindows())
         {
-            // Microsoft Store app-execution aliases (e.g. WindowsApps\python.exe) are
-            // zero-byte reparse points. 'where.exe' reports them as hits; launching one
-            // with UseShellExecute=false fails, or opens the Store. Treat them as absent.
+            // Microsoft Store app-execution aliases (e.g. WindowsApps\python.exe) are zero-byte
+            // reparse points, but not symbolic links, so they reach this check unresolved.
+            // 'where.exe' reports them as hits; launching one with UseShellExecute=false fails,
+            // or opens the Store. Treat them as absent.
             return info.Length > 0;
         }
 

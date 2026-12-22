@@ -11,6 +11,7 @@
   <Folder Name="/src/">
     <Project Path="src/DeepSigma.ProcessRunner/DeepSigma.ProcessRunner.csproj" />
     <Project Path="src/DeepSigma.DotnetRunner/DeepSigma.DotnetRunner.csproj" />
+    <Project Path="src/DeepSigma.FileSearch/DeepSigma.FileSearch.csproj" />
     <Project Path="src/DeepSigma.GitClient/DeepSigma.GitClient.csproj" />
     <Project Path="src/DeepSigma.NodeRunner/DeepSigma.NodeRunner.csproj" />
     <Project Path="src/DeepSigma.PythonRunner/DeepSigma.PythonRunner.csproj" />
@@ -18,6 +19,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/DeepSigma.ProcessRunner.Test/DeepSigma.ProcessRunner.Test.csproj" />
     <Project Path="tests/DeepSigma.DotnetRunner.Test/DeepSigma.DotnetRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.FileSearch.Test/DeepSigma.FileSearch.Test.csproj" />
     <Project Path="tests/DeepSigma.GitClient.Test/DeepSigma.GitClient.Test.csproj" />
     <Project Path="tests/DeepSigma.NodeRunner.Test/DeepSigma.NodeRunner.Test.csproj" />
     <Project Path="tests/DeepSigma.PythonRunner.Test/DeepSigma.PythonRunner.Test.csproj" />

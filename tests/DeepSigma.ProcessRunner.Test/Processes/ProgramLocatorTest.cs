@@ -43,4 +43,79 @@ public class ProgramLocatorTest
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    private static string Executable(string dir, string name)
+    {
+        string path = Path.Combine(dir, OperatingSystem.IsWindows() ? name + ".exe" : name);
+        File.WriteAllText(path, "not empty");
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return path;
+    }
+
+    private static string SymbolicLink(string dir, string name, string target)
+    {
+        string link = Path.Combine(dir, OperatingSystem.IsWindows() ? name + ".exe" : name);
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Assert.Skip($"Cannot create symbolic links here (on Windows this needs Developer Mode or admin): {ex.Message}");
+        }
+        return link;
+    }
+
+    [Fact]
+    public void ProgramLocator_FollowsSymbolicLinksLikeWingetInstalls()
+    {
+        // winget installs tools as WinGet\Links\tool.exe -> WinGet\Packages\...\tool.exe; the link itself is 0 bytes.
+        string dir = Directory.CreateTempSubdirectory("ds-locator-").FullName;
+        try
+        {
+            string target = Executable(dir, "real-tool");
+            string link = SymbolicLink(dir, "linked-tool", target);
+
+            Assert.True(ProgramLocator.Exists(link));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProgramLocator_RejectsBrokenSymbolicLinks()
+    {
+        string dir = Directory.CreateTempSubdirectory("ds-locator-").FullName;
+        try
+        {
+            string link = SymbolicLink(dir, "broken-tool", Path.Combine(dir, "does-not-exist.exe"));
+
+            Assert.False(ProgramLocator.Exists(link));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProgramLocator_StillRejectsZeroByteStoreStubs()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Store stubs are a Windows concern.");
+        string dir = Directory.CreateTempSubdirectory("ds-locator-").FullName;
+        try
+        {
+            string stub = Path.Combine(dir, "stub-tool.exe");
+            File.WriteAllBytes(stub, []);
+
+            Assert.False(ProgramLocator.Exists(stub));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

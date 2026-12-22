@@ -130,6 +130,11 @@ internal static class ToolConventions
         if (type == typeof(bool)) return false;
         if (type == typeof(TimeSpan)) return TimeSpan.FromSeconds(1);
         if (parameter.HasDefaultValue) return parameter.DefaultValue;
+
+        // Options records and classes (e.g. SearchOptions): build one through its simplest public constructor.
+        if (type.IsClass && type.GetConstructors().OrderBy(c => c.GetParameters().Length).FirstOrDefault() is { } constructor)
+            return constructor.Invoke([.. constructor.GetParameters().Select(Placeholder)]);
+
         throw new NotSupportedException(
             $"no placeholder for parameter '{parameter.Name}' of type {type.Name}; add one to {nameof(ToolConventions)}.{nameof(Placeholder)}.");
     }
