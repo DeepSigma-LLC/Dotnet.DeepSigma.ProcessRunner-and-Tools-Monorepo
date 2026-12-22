@@ -29,6 +29,15 @@ public sealed class PythonEnvironment(string venvPath)
     public bool Exists => Tool.IsInstalled;
 
     /// <summary>
+    /// Starts a <see cref="PythonSession"/> that runs code with this environment's interpreter and packages.
+    /// </summary>
+    /// <param name="ct">Cancels starting.</param>
+    /// <returns>The ready session, or an error, e.g. <see cref="ProcessRunner.Exceptions.ToolNotFoundException"/>
+    /// (with instructions to create it) when the environment does not exist.</returns>
+    public Task<ResultMonad<PythonSession>> StartSessionAsync(CancellationToken ct = default) =>
+        PythonSession.StartAsync(Tool, ct);
+
+    /// <summary>
     /// Creates a virtual environment (or reuses an existing one) and installs requirements into it.
     /// </summary>
     /// <remarks>

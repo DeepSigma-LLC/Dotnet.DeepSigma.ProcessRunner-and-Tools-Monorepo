@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Version>1.0.0</Version>
-    <Description>Run Python scripts, pip, uv and virtual environments from .NET, built on DeepSigma.ProcessRunner.</Description>
+    <Description>Run Python from .NET: scripts, pip, uv, virtual environments (created and kept in sync with requirements), and multi-turn interactive sessions with typed results, built on DeepSigma.ProcessRunner.</Description>
   </PropertyGroup>
 
   <ItemGroup>
