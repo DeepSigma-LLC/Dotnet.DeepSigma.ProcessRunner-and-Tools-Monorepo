@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// Provides methods to run commands in a shell environment, such as cmd.exe on Windows or /bin/sh on Unix-like systems.

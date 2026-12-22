@@ -1,12 +1,12 @@
-using DeepSigma.ProcessRunner.TerminalFactory;
+using DeepSigma.ProcessRunner.Tools;
 using Xunit;
 
-namespace DeepSigma.ProcessRunner.Test;
+namespace DeepSigma.ProcessRunner.Test.Tools;
 
 /// <summary>
 /// Pure tests of the commands each factory builds. Nothing is spawned.
 /// </summary>
-public class FactoryCommandTest
+public class ToolCommandTest
 {
     [Fact]
     public void Dotnet_BuildAndTest_PassProjectAndNoLogo()

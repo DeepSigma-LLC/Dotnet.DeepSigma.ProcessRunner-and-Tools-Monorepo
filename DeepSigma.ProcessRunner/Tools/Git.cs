@@ -1,4 +1,4 @@
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// Git commands. Git is not a shell, so you can run it directly without going through cmd.exe or sh.

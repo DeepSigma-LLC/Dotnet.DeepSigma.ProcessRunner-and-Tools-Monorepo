@@ -1,10 +1,10 @@
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// The uv Python package and project manager. uv is a standalone executable: it does not
 /// need a Python interpreter on PATH and can install Python versions itself, so it is run
 /// directly rather than through <see cref="Python"/>. To target a specific virtual environment,
-/// use <see cref="Python.PythonEnvironment.Uv"/>.
+/// use <see cref="PythonEnvironment.Uv"/>.
 /// </summary>
 public static class Uv
 {

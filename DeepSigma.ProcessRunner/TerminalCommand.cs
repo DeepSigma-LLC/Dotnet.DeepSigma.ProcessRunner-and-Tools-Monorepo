@@ -103,7 +103,7 @@ public sealed record TerminalCommand
     /// <summary>
     /// Creates a command for any executable, for tools that have no factory class.
     /// Each argument is passed to the process exactly as given. Throws <see cref="ArgumentException"/>
-    /// for a shell given nothing to run, or (on Windows) a .cmd/.bat file, which needs <see cref="TerminalFactory.Shell.RunBatch"/>.
+    /// for a shell given nothing to run, or (on Windows) a .cmd/.bat file, which needs <see cref="Tools.Shell.RunBatch"/>.
     /// </summary>
     /// <remarks>
     /// ESCAPE HATCH. You own every quirk: shims, required flags, env vars, buffering.

@@ -1,8 +1,9 @@
-﻿using DeepSigma.Core.Monads;
+using DeepSigma.Core.Monads;
+using DeepSigma.ProcessRunner.Processes;
 using System.Diagnostics;
 using Xunit;
 
-namespace DeepSigma.ProcessRunner.Test;
+namespace DeepSigma.ProcessRunner.Test.Processes;
 
 public class ProcessManagementTest
 {

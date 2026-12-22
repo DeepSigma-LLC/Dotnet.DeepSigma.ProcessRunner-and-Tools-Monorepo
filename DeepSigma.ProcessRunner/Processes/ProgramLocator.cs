@@ -1,7 +1,7 @@
 ﻿using DeepSigma.Core.Monads;
 using System.Collections.Concurrent;
 
-namespace DeepSigma.ProcessRunner;
+namespace DeepSigma.ProcessRunner.Processes;
 
 /// <summary>
 /// Resolves an executable name to its full path by walking PATH directly.

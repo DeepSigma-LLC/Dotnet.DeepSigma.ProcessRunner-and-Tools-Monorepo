@@ -1,4 +1,4 @@
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// .NET 10+ file-based apps ("dotnet run app.cs"): a single .cs file, no .csproj,

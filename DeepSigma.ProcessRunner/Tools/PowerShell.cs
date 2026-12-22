@@ -1,4 +1,4 @@
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// PowerShell commands and script files. Uses pwsh (PowerShell 7+) when it is on PATH, otherwise Windows PowerShell 5.1.

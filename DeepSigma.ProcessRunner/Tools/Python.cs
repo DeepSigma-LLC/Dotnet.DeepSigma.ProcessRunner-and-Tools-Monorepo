@@ -1,6 +1,8 @@
+using DeepSigma.ProcessRunner.Exceptions;
+using DeepSigma.ProcessRunner.Processes;
 using System.Collections.Immutable;
 
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// Runs Python scripts, modules and package managers, and works with virtual environments.
@@ -27,7 +29,8 @@ public static class Python
             .Add("PYTHONUNBUFFERED", "1")     // stdout is block-buffered on a pipe; without this you get nothing until exit
             .Add("PYTHONIOENCODING", "utf-8"); // otherwise Windows emits cp1252 and mangles non-ASCII
 
-    private static TerminalCommand Base(string exe, IEnumerable<string> args) =>
+    // Shared with PythonEnvironment.
+    internal static TerminalCommand Command(string exe, IEnumerable<string> args) =>
         new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnvironment };
 
     /// <summary>
@@ -36,14 +39,14 @@ public static class Python
     /// <param name="path">The path to the Python script.</param>
     /// <param name="args">Arguments to pass to the script.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the script execution.</returns>
-    public static TerminalCommand Script(string path, params string[] args) => Base(Interpreter, [path, .. args]);
+    public static TerminalCommand Script(string path, params string[] args) => Command(Interpreter, [path, .. args]);
 
     /// <summary>
     /// Run inline Python code.
     /// </summary>
     /// <param name="code">The Python code to execute.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the inline code execution.</returns>
-    public static TerminalCommand Inline(string code) => Base(Interpreter, ["-c", code]);
+    public static TerminalCommand Inline(string code) => Command(Interpreter, ["-c", code]);
 
     /// <summary>
     /// Run a Python module with the specified arguments.
@@ -51,7 +54,7 @@ public static class Python
     /// <param name="module">The name of the Python module to run.</param>
     /// <param name="args">Arguments to pass to the module.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the module execution.</returns>
-    public static TerminalCommand Module(string module, params string[] args) => Base(Interpreter, ["-m", module, .. args]);
+    public static TerminalCommand Module(string module, params string[] args) => Command(Interpreter, ["-m", module, .. args]);
 
     /// <summary>
     /// Run the pip package manager with the specified arguments.
@@ -69,51 +72,4 @@ public static class Python
     /// </remarks>
     /// <param name="venvPath">The path to the virtual environment folder.</param>
     public static PythonEnvironment VirtualEnv(string venvPath) => new(venvPath);
-
-    /// <summary>
-    /// Represents a Python virtual environment, allowing you to run Python scripts, modules, and pip commands within that environment.
-    /// </summary>
-    /// <param name="venvPath">The path to the virtual environment.</param>
-    public sealed class PythonEnvironment(string venvPath)
-    {
-        /// <summary>The full path to the virtual environment.</summary>
-        public string Path { get; } = System.IO.Path.GetFullPath(venvPath);
-
-        /// <summary>The venv's own interpreter.</summary>
-        public string Interpreter => System.IO.Path.Combine(Path,
-            OperatingSystem.IsWindows() ? @"Scripts\python.exe" : "bin/python");
-
-        /// <summary>
-        /// Run a Python script within the virtual environment with the specified arguments.
-        /// </summary>
-        /// <param name="path">The path to the Python script.</param>
-        /// <param name="args">Arguments to pass to the script.</param>
-        public TerminalCommand Script(string path, params string[] args) => Base(Interpreter, [path, .. args]);
-
-        /// <summary>
-        /// Run inline Python code within the virtual environment.
-        /// </summary>
-        /// <param name="code">The Python code to execute.</param>
-        public TerminalCommand Inline(string code) => Base(Interpreter, ["-c", code]);
-
-        /// <summary>
-        /// Run a Python module within the virtual environment with the specified arguments.
-        /// </summary>
-        /// <param name="module">The name of the Python module to run.</param>
-        /// <param name="args">Arguments to pass to the module.</param>
-        public TerminalCommand Module(string module, params string[] args) => Base(Interpreter, ["-m", module, .. args]);
-
-        /// <summary>
-        /// Run the pip package manager within the virtual environment with the specified arguments.
-        /// </summary>
-        /// <param name="args">Arguments to pass to pip.</param>
-        public TerminalCommand Pip(params string[] args) => Module("pip", args);
-
-        /// <summary>
-        /// Run uv against this virtual environment. uv selects the environment from VIRTUAL_ENV,
-        /// so 'uv pip install ...' installs into this venv.
-        /// </summary>
-        /// <param name="args">Arguments to pass to uv.</param>
-        public TerminalCommand Uv(params string[] args) => TerminalFactory.Uv.Run(args).WithEnvironment("VIRTUAL_ENV", Path);
-    }
 }

@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
 
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// .NET CLI commands. The SDK is not a shell, so it runs directly without cmd.exe or sh.

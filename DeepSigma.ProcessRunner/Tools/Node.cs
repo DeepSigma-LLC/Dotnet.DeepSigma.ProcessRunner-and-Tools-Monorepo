@@ -1,4 +1,4 @@
-namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.Tools;
 
 /// <summary>
 /// Node.js 'node' and 'npm' commands.

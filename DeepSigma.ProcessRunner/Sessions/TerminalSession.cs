@@ -1,8 +1,9 @@
+using DeepSigma.ProcessRunner.Execution;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace DeepSigma.ProcessRunner;
+namespace DeepSigma.ProcessRunner.Sessions;
 
 /// <summary>
 /// A long-lived shell process you can send commands to repeatedly.
