@@ -70,4 +70,12 @@ public class DotnetCommandTest
         Assert.All(commands, c => Assert.Same(Dotnet.Tool, c.Tool));
         Assert.True(Dotnet.Tool.IsInstalled);
     }
+
+    [Fact]
+    public void BuildAndTest_AllowLongRuns_OtherCommandsUseTheDefault()
+    {
+        Assert.Equal(TerminalCommand.LongRunningTimeout, Dotnet.Build("app.sln").Timeout);
+        Assert.Equal(TerminalCommand.LongRunningTimeout, Dotnet.Test("app.sln").Timeout);
+        Assert.Equal(TerminalCommand.DefaultTimeout, Dotnet.Run("--info").Timeout);
+    }
 }

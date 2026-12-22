@@ -26,14 +26,18 @@ public static class Yarn
     /// Installs the project's dependencies ('yarn install').
     /// </summary>
     /// <returns>A <see cref="TerminalCommand"/> that runs the install.</returns>
-    public static TerminalCommand Install() => Run("install");
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Install() =>
+        Run("install").WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Adds packages to the project ('yarn add').
     /// </summary>
     /// <param name="packages">Packages to add, e.g. "left-pad@1.3.0".</param>
     /// <returns>A <see cref="TerminalCommand"/> that adds the packages.</returns>
-    public static TerminalCommand Add(params string[] packages) => Run(["add", .. packages]);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Add(params string[] packages) =>
+        Run(["add", .. packages]).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Runs a script from package.json ('yarn run'). Arguments are passed to the script.

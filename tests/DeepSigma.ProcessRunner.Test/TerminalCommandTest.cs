@@ -35,4 +35,12 @@ public class TerminalCommandTest
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Batch files are a Windows concern.");
         Assert.Throws<ArgumentException>(() => TerminalCommand.Raw(file));
     }
+
+    [Fact]
+    public void Timeouts_DefaultToFiveMinutesWithThirtyForLongRunningOperations()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(5), TerminalCommand.DefaultTimeout);
+        Assert.Equal(TimeSpan.FromMinutes(30), TerminalCommand.LongRunningTimeout);
+        Assert.Equal(TerminalCommand.DefaultTimeout, TerminalCommand.Raw("git", "status").Timeout);
+    }
 }

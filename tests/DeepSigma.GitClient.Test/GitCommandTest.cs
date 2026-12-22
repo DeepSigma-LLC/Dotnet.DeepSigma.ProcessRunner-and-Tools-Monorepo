@@ -1,3 +1,4 @@
+using DeepSigma.ProcessRunner;
 using Xunit;
 
 namespace DeepSigma.GitClient.Test;
@@ -70,5 +71,13 @@ public class GitCommandTest
         Assert.Equal(["--no-pager", "log", "-z", "--max-count=5", $"--format={Git.LogFormat}"], Git.Log(5).Arguments);
         Assert.Equal(["--no-pager", "rev-parse", "--verify", "--quiet", "HEAD"], Git.HasCommits().Arguments);
         Assert.Equal([0, 1], Git.HasCommits().SuccessExitCodes);
+    }
+
+    [Fact]
+    public void Clone_UsesTheSharedLongRunningTimeout_OtherCommandsUseTheDefault()
+    {
+        Assert.Equal(TerminalCommand.LongRunningTimeout, Git.CloneTimeout);
+        Assert.Equal(TerminalCommand.DefaultTimeout, Git.Status().Timeout);
+        Assert.Equal(TerminalCommand.DefaultTimeout, Git.Log(1).Timeout);
     }
 }

@@ -171,4 +171,19 @@ public class FileSearcherTest
         Assert.True(result is ErrorResult { Exception: ArgumentException });
         Assert.Empty(runner.Commands);
     }
+
+    [Fact]
+    public async Task Timeout_ReachesRipgrepForEveryOperation()
+    {
+        var hour = TimeSpan.FromHours(1);
+        var runner = new FakeRunner([]);
+        var searcher = new FileSearcher(runner);
+
+        await searcher.FindAsync(new SearchOptions("x") { Timeout = hour }, Ct);
+        await searcher.ListFilesAsync(new FileFilter { Timeout = hour }, Ct);
+        await searcher.ReplaceAsync(new SearchOptions("x") { Timeout = hour }, "y", dryRun: true, Ct);
+
+        Assert.Equal(3, runner.Commands.Count);
+        Assert.All(runner.Commands, c => Assert.Equal(hour, c.Timeout));
+    }
 }

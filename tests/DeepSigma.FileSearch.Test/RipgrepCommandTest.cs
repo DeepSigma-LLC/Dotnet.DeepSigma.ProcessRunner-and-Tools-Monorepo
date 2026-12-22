@@ -1,3 +1,4 @@
+using DeepSigma.ProcessRunner;
 using Xunit;
 
 namespace DeepSigma.FileSearch.Test;
@@ -64,5 +65,17 @@ public class RipgrepCommandTest
         var command = Ripgrep.ListFiles(new FileFilter { Globs = ["*.md"], IncludeHidden = true, Paths = ["docs"] });
 
         Assert.Equal(["--no-config", "--color=never", "--files", "--hidden", "--glob", "*.md", "--", "docs"], command.Arguments);
+    }
+
+    [Fact]
+    public void Timeout_IsAppliedWhenSet_OtherwiseTheDefault()
+    {
+        var hour = TimeSpan.FromHours(1);
+
+        Assert.Equal(hour, Ripgrep.Search(new SearchOptions("x") { Timeout = hour }).Timeout);
+        Assert.Equal(hour, Ripgrep.FilesWithMatches(new SearchOptions("x") { Timeout = hour }).Timeout);
+        Assert.Equal(hour, Ripgrep.ListFiles(new FileFilter { Timeout = hour }).Timeout);
+        Assert.Equal(Timeout.InfiniteTimeSpan, Ripgrep.ListFiles(new FileFilter { Timeout = Timeout.InfiniteTimeSpan }).Timeout);
+        Assert.Equal(TerminalCommand.DefaultTimeout, Ripgrep.Search(new SearchOptions("x")).Timeout);
     }
 }

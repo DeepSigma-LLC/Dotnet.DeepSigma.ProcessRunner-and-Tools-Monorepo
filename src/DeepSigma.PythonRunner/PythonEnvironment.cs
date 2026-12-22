@@ -47,7 +47,9 @@ public sealed class PythonEnvironment(string venvPath)
     /// Run the pip package manager within the virtual environment with the specified arguments.
     /// </summary>
     /// <param name="args">Arguments to pass to pip.</param>
-    public TerminalCommand Pip(params string[] args) => Module("pip", args);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public TerminalCommand Pip(params string[] args) =>
+        Module("pip", args).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Run uv against this virtual environment. uv selects the environment from VIRTUAL_ENV,

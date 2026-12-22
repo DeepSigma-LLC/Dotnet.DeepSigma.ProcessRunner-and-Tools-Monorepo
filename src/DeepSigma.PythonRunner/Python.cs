@@ -72,7 +72,9 @@ public static class Python
     /// </summary>
     /// <param name="args">Arguments to pass to pip.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the pip execution.</returns>
-    public static TerminalCommand Pip(params string[] args) => Module("pip", args);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Pip(params string[] args) =>
+        Module("pip", args).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Wraps an existing Python virtual environment, so commands run with its interpreter.

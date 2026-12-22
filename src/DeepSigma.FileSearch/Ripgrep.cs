@@ -66,6 +66,8 @@ public static class Ripgrep
         // '--' ends the options, so a path starting with '-' is not read as a flag.
         string[] paths = filter.Paths.IsEmpty ? [CurrentDirectory] : [.. filter.Paths];
         TerminalCommand command = Run(["--no-config", "--color=never", .. args, "--", .. paths]);
+        if (filter.Timeout is { } timeout)
+            command = command.WithTimeout(timeout);
         return filter.WorkingDirectory is { } directory ? command.In(directory) : command;
     }
 

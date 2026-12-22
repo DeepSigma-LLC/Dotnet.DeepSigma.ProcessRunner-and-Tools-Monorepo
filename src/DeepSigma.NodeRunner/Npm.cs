@@ -23,14 +23,18 @@ public static class Npm
     /// </summary>
     /// <param name="packages">Packages to add, e.g. "left-pad@1.3.0". None installs from package.json.</param>
     /// <returns>A <see cref="TerminalCommand"/> that runs the install.</returns>
-    public static TerminalCommand Install(params string[] packages) => Run(["install", .. packages]);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Install(params string[] packages) =>
+        Run(["install", .. packages]).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Installs exactly what package-lock.json specifies, from a clean node_modules ('npm ci').
     /// The usual choice for CI and reproducible builds.
     /// </summary>
     /// <returns>A <see cref="TerminalCommand"/> that runs the clean install.</returns>
-    public static TerminalCommand CleanInstall() => Run("ci");
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand CleanInstall() =>
+        Run("ci").WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Runs a script from package.json ('npm run'). Arguments are passed to the script, after '--'.

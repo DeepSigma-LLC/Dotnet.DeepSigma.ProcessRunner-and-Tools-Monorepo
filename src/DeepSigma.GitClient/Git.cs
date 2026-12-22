@@ -67,7 +67,7 @@ public static class Git
         Run("log", "-z", $"--max-count={maxCount.ToString(CultureInfo.InvariantCulture)}", $"--format={LogFormat}");
 
     /// <summary>How long <see cref="Clone"/> may run by default. Clones are far slower than most commands.</summary>
-    public static readonly TimeSpan CloneTimeout = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan CloneTimeout = TerminalCommand.LongRunningTimeout;
 
     /// <summary>
     /// Clones a repository ('git clone'). Progress is reported on stderr even though the output is not a

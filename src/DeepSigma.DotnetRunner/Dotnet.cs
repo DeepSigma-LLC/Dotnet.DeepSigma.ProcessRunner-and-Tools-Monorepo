@@ -40,11 +40,15 @@ public static class Dotnet
     /// builds that file as a file-based app.
     /// </summary>
     /// <param name="path">The project, solution, or .cs file to build.</param>
-    public static TerminalCommand Build(string path) => Run("build", path, "--nologo");
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Build(string path) =>
+        Run("build", path, "--nologo").WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Runs the tests in a project or solution ('dotnet test').
     /// </summary>
     /// <param name="path">The project or solution to test.</param>
-    public static TerminalCommand Test(string path) => Run("test", path, "--nologo");
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Test(string path) =>
+        Run("test", path, "--nologo").WithTimeout(TerminalCommand.LongRunningTimeout);
 }

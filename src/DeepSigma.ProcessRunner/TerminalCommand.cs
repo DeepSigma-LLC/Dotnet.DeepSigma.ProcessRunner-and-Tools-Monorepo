@@ -36,11 +36,21 @@ public sealed record TerminalCommand
     /// </summary>
     public string? StandardInput { get; init; }
 
+    /// <summary>The timeout every command starts with: 5 minutes.</summary>
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
+
     /// <summary>
-    /// The maximum time to wait before killing the process tree. Defaults to 5 minutes.
+    /// The default timeout for operations that routinely take longer than <see cref="DefaultTimeout"/>:
+    /// 30 minutes. Factories use it for builds, test runs, package installs and clones.
+    /// </summary>
+    public static readonly TimeSpan LongRunningTimeout = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// The maximum time to wait before killing the process tree. Defaults to <see cref="DefaultTimeout"/>
+    /// (factories use <see cref="LongRunningTimeout"/> for slow operations).
     /// Use <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> for no limit.
     /// </summary>
-    public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
+    public TimeSpan Timeout { get; init; } = DefaultTimeout;
 
     /// <summary>
     /// Exit codes that count as success. Defaults to just 0. Success is decided by exit code alone;

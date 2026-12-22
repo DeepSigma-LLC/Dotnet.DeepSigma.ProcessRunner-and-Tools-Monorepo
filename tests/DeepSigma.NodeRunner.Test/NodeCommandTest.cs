@@ -1,3 +1,4 @@
+using DeepSigma.ProcessRunner;
 using Xunit;
 
 namespace DeepSigma.NodeRunner.Test;
@@ -76,5 +77,14 @@ public class NodeCommandTest
         Assert.Same(Yarn.Tool, Yarn.Install().Tool);
         Assert.Equal("npm", Npm.Tool.Executable);
         Assert.Contains("npm install --global yarn", Yarn.Tool.InstallHint);
+    }
+
+    [Fact]
+    public void Installs_AllowLongRuns_OtherCommandsUseTheDefault()
+    {
+        Assert.All([Npm.Install(), Npm.CleanInstall(), Yarn.Install(), Yarn.Add("left-pad")],
+            c => Assert.Equal(TerminalCommand.LongRunningTimeout, c.Timeout));
+        Assert.All([Npm.Run("--version"), Npm.RunScript("build"), Yarn.Run("--version"), Node.Inline("1")],
+            c => Assert.Equal(TerminalCommand.DefaultTimeout, c.Timeout));
     }
 }

@@ -69,4 +69,15 @@ public class PythonCommandTest
         var notFound = Assert.IsType<ToolNotFoundException>(exception);
         Assert.Contains($"python -m venv \"{path}\"", notFound.Message);
     }
+
+    [Fact]
+    public void PackageInstalls_AllowLongRuns_OtherCommandsUseTheDefault()
+    {
+        var venv = Python.VirtualEnv(".venv");
+
+        Assert.All([Python.Pip("install", "x"), venv.Pip("install", "x"), Uv.Sync(), Uv.PipInstall("x")],
+            c => Assert.Equal(TerminalCommand.LongRunningTimeout, c.Timeout));
+        Assert.All([Python.Inline("1"), venv.Inline("1"), Uv.Run("--version"), Uv.RunScript("s.py")],
+            c => Assert.Equal(TerminalCommand.DefaultTimeout, c.Timeout));
+    }
 }

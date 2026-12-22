@@ -44,13 +44,17 @@ public static class Uv
     /// Brings the project's environment in line with its lockfile ('uv sync').
     /// </summary>
     /// <param name="args">Extra options, such as "--frozen" or "--no-dev".</param>
-    public static TerminalCommand Sync(params string[] args) => Run(["sync", .. args]);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand Sync(params string[] args) =>
+        Run(["sync", .. args]).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Installs packages with uv's pip interface ('uv pip install').
     /// </summary>
     /// <param name="packages">Package specifiers, e.g. "requests" or "numpy>=2".</param>
-    public static TerminalCommand PipInstall(params string[] packages) => Run(["pip", "install", .. packages]);
+    /// <remarks>Times out after <see cref="TerminalCommand.LongRunningTimeout"/> by default; change it with <see cref="TerminalCommand.WithTimeout"/>.</remarks>
+    public static TerminalCommand PipInstall(params string[] packages) =>
+        Run(["pip", "install", .. packages]).WithTimeout(TerminalCommand.LongRunningTimeout);
 
     /// <summary>
     /// Runs a command-line tool from a package in a temporary environment ('uv tool run', also known as uvx).

@@ -28,4 +28,11 @@ public record FileFilter
 
     /// <summary>Also search files that .gitignore, .ignore or .rgignore would skip.</summary>
     public bool IncludeIgnored { get; init; }
+
+    /// <summary>
+    /// How long ripgrep may run before it is stopped. Null uses <see cref="ProcessRunner.TerminalCommand.DefaultTimeout"/>;
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> means no limit. Raise it for very large trees or
+    /// network drives.
+    /// </summary>
+    public TimeSpan? Timeout { get; init; }
 }
