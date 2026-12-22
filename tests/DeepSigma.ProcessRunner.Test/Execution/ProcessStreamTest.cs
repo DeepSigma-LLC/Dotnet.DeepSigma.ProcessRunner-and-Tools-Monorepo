@@ -1,3 +1,4 @@
+using DeepSigma.TestSupport;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Exceptions;
 using DeepSigma.ProcessRunner.Execution;
@@ -25,7 +26,7 @@ public class ProcessStreamTest
         await foreach (var line in stream.Lines.WithCancellation(Ct))
             if (line.Stream == OutputStream.StandardOutput)
                 lines.Add(line.Text.Trim());
-        var result = Unwrap(await stream.Result);
+        var result = Value(await stream.Result);
 
         Assert.Equal(["one", "two", "three"], lines);
         Assert.Equal(0, result.ExitCode);
@@ -111,7 +112,7 @@ public class ProcessStreamTest
     [Fact]
     public async Task Stream_WorksWithAnyRunner()
     {
-        var runner = new CannedRunner(["a", "b"]);
+        var runner = new FakeProcessRunner("a", "b");
 
         await using var stream = runner.Stream(Shell.Run("ignored"), Ct);
         var lines = new List<string>();
@@ -120,17 +121,5 @@ public class ProcessStreamTest
 
         Assert.Equal(["a", "b"], lines);
         Assert.True(await stream.Result is SuccessResult<ProcessResult>);
-    }
-
-    private sealed class CannedRunner(string[] lines) : IProcessRunner
-    {
-        public Task<ResultMonad<ProcessResult>> RunAsync(
-            TerminalCommand command, Action<OutputLine>? onOutput = null, CancellationToken ct = default)
-        {
-            foreach (var line in lines)
-                onOutput?.Invoke(new OutputLine(OutputStream.StandardOutput, line));
-            return Task.FromResult<ResultMonad<ProcessResult>>(new SuccessResult<ProcessResult>(
-                new ProcessResult(command.ToString(), 0, true, string.Join('\n', lines), "", TimeSpan.Zero)));
-        }
     }
 }

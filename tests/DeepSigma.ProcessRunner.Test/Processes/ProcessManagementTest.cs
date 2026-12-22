@@ -1,3 +1,4 @@
+using DeepSigma.TestSupport;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Processes;
 using System.Diagnostics;
@@ -72,12 +73,12 @@ public class ProcessManagementTest
         // which starts a long-running child. If only the parent died, the child would keep the
         // stdout pipe open and the read below would not finish.
         string name = $"dskill{Guid.NewGuid():N}"[..14];
-        string dir = Directory.CreateTempSubdirectory("ds-kill-").FullName;
+        using var dir = new TempDirectory("ds-kill-");
         // macOS /bin/sh is a stub that re-executes bash under bash's name, so copy bash itself there.
         string shellSource = OperatingSystem.IsWindows() ? Path.Combine(Environment.SystemDirectory, "cmd.exe")
             : OperatingSystem.IsMacOS() ? "/bin/bash"
             : "/bin/sh";
-        string shell = Path.Combine(dir, OperatingSystem.IsWindows() ? name + ".exe" : name);
+        string shell = dir.Child(OperatingSystem.IsWindows() ? name + ".exe" : name);
         File.Copy(shellSource, shell);
 
         var psi = new ProcessStartInfo(shell) { RedirectStandardOutput = true, UseShellExecute = false };
@@ -102,7 +103,6 @@ public class ProcessManagementTest
         {
             try { parent.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             parent.WaitForExit(5000);
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 

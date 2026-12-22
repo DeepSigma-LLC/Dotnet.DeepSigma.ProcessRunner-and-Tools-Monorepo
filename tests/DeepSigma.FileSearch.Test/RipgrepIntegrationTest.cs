@@ -1,3 +1,5 @@
+using DeepSigma.TestSupport;
+using static DeepSigma.TestSupport.TestResults;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Exceptions;
 using Xunit;
@@ -10,13 +12,6 @@ namespace DeepSigma.FileSearch.Test;
 public class RipgrepIntegrationTest
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private static IReadOnlyList<T> Value<T>(ResultMonad<IReadOnlyList<T>> result) => result switch
-    {
-        SuccessResult<IReadOnlyList<T>> { Result: { } value } => value,
-        ErrorResult error => throw error.Exception,
-        _ => throw new InvalidOperationException("Unexpected result."),
-    };
 
     private static TempDirectory Sample()
     {

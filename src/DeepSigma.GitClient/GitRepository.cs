@@ -2,6 +2,7 @@ using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
 using DeepSigma.ProcessRunner.Execution;
+using DeepSigma.ProcessRunner.Internal;
 
 namespace DeepSigma.GitClient;
 
@@ -33,7 +34,7 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
     /// <param name="runner">Runs git. Defaults to <see cref="SystemProcessRunner.Instance"/>.</param>
     /// <param name="ct">Cancels the clone and stops git. Cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The cloned repository, or an error (e.g. <see cref="ProcessFailedException"/> for a bad URL,
-    /// missing credentials or a non-empty directory; <see cref="TimeoutException"/>; or a missing git install).</returns>
+    /// missing credentials or a non-empty directory; <see cref="ProcessTimeoutException"/>, with the progress so far; or a missing git install).</returns>
     public static async Task<ResultMonad<GitRepository>> CloneAsync(
         string repository,
         string directory,
@@ -50,13 +51,8 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
         runner ??= SystemProcessRunner.Instance;
         string fullPath = System.IO.Path.GetFullPath(directory);
         var command = Git.Clone(repository, fullPath, branch, depth).WithTimeout(timeout ?? Git.CloneTimeout);
-        var result = await runner.RunAsync(command, onOutput, ct).ConfigureAwait(false);
-        return result switch
-        {
-            SuccessResult<ProcessResult> => new SuccessResult<GitRepository>(new GitRepository(fullPath, runner)),
-            ErrorResult error => error,
-            _ => Unexpected(),
-        };
+        return (await runner.RunAsync(command, onOutput, ct).ConfigureAwait(false))
+            .Map(_ => new GitRepository(fullPath, runner));
     }
 
     /// <summary>
@@ -67,13 +63,8 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
     /// (<see cref="ProcessFailedException"/>, exit code 128), or a missing git install.</returns>
     public async Task<ResultMonad<GitStatus>> StatusAsync(CancellationToken ct = default)
     {
-        var output = await RunAsync(Git.Status(), ct).ConfigureAwait(false);
-        return output switch
-        {
-            SuccessResult<ProcessResult> { Result: { } result } => Parse(() => GitStatusParser.Parse(result.StandardOutput)),
-            ErrorResult error => error,
-            _ => Unexpected(),
-        };
+        return (await RunAsync(Git.Status(), ct).ConfigureAwait(false))
+            .Bind(result => Parse(() => GitStatusParser.Parse(result.StandardOutput)));
     }
 
     /// <summary>
@@ -88,25 +79,18 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
         ArgumentOutOfRangeException.ThrowIfLessThan(maxCount, 1);
 
         var output = await RunAsync(Git.Log(maxCount), ct).ConfigureAwait(false);
-        switch (output)
+
+        // 'git log' fails in a repository with no commits. Ask git directly instead of matching
+        // its error message, which is translated into the user's language.
+        if (output is ErrorResult { Exception: ProcessFailedException } failed)
         {
-            case SuccessResult<ProcessResult> { Result: { } result }:
-                return Parse(() => GitLogParser.Parse(result.StandardOutput));
-
-            case ErrorResult { Exception: ProcessFailedException } error:
-                // 'git log' fails in a repository with no commits. Ask git directly instead of matching
-                // its error message, which is translated into the user's language.
-                var check = await RunAsync(Git.HasCommits(), ct).ConfigureAwait(false);
-                return check is SuccessResult<ProcessResult> { Result.ExitCode: 1 }
-                    ? new SuccessResult<IReadOnlyList<GitCommit>>(Array.Empty<GitCommit>())
-                    : error;
-
-            case ErrorResult error:
-                return error;
-
-            default:
-                return Unexpected();
+            var check = await RunAsync(Git.HasCommits(), ct).ConfigureAwait(false);
+            return check is SuccessResult<ProcessResult> { Result.ExitCode: 1 }
+                ? new SuccessResult<IReadOnlyList<GitCommit>>(Array.Empty<GitCommit>())
+                : failed;
         }
+
+        return output.Bind(result => Parse(() => GitLogParser.Parse(result.StandardOutput)));
     }
 
     private Task<ResultMonad<ProcessResult>> RunAsync(TerminalCommand command, CancellationToken ct)
@@ -130,6 +114,4 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
             return new ErrorResult(new FormatException($"Could not parse git's output: {ex.Message}", ex));
         }
     }
-
-    private static ErrorResult Unexpected() => new(new InvalidOperationException("Unexpected result."));
 }

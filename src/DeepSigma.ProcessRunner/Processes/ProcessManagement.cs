@@ -81,6 +81,22 @@ public static class ProcessManagement
             : new SuccessResult<int>(killed);
     }
 
+    /// <summary>
+    /// Kills a process and all of its child processes, if it is still running. Never throws: a process that
+    /// has already exited, or was never started, is left alone.
+    /// </summary>
+    /// <param name="process">The process to stop.</param>
+    public static void KillTree(Process process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+    }
+
     private static string Normalize(string processName)
     {
         processName = processName.Trim();

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Text;
 
 namespace DeepSigma.ProcessRunner;
@@ -124,6 +125,44 @@ public sealed record TerminalCommand
     /// <param name="tool">The tool, or null to skip the check.</param>
     public TerminalCommand WithTool(ToolInfo? tool) =>
         this with { Tool = tool };
+
+    /// <summary>
+    /// The <see cref="ProcessStartInfo"/> for this command: no shell, no window, all three standard streams
+    /// redirected with <see cref="Encoding"/>, and the arguments, environment and working directory applied.
+    /// Every runner in this library starts processes from it. If you start one yourself, read stdout and stderr
+    /// concurrently and close stdin, or the process can block forever.
+    /// </summary>
+    public ProcessStartInfo CreateStartInfo()
+    {
+        var psi = new ProcessStartInfo(FileName)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardInputEncoding = Encoding,
+            StandardOutputEncoding = Encoding,
+            StandardErrorEncoding = Encoding,
+        };
+
+        if (VerbatimArguments is { } verbatim && OperatingSystem.IsWindows())
+            psi.Arguments = verbatim;
+        else
+            foreach (var arg in Arguments)
+                psi.ArgumentList.Add(arg); // no quoting to get wrong
+
+        foreach (var (key, value) in Environment)
+        {
+            if (value is null) psi.Environment.Remove(key);
+            else psi.Environment[key] = value;
+        }
+
+        if (!string.IsNullOrEmpty(WorkingDirectory))
+            psi.WorkingDirectory = WorkingDirectory;
+
+        return psi;
+    }
 
     /// <summary>
     /// Creates a command for any executable, for tools that have no factory class.

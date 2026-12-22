@@ -2,6 +2,7 @@ using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
 using DeepSigma.ProcessRunner.Execution;
+using DeepSigma.ProcessRunner.Processes;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -201,28 +202,8 @@ public sealed class PythonSession : IAsyncDisposable
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    private static Process Start(TerminalCommand command)
-    {
-        var psi = new ProcessStartInfo(command.FileName)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = new UTF8Encoding(false),
-            StandardErrorEncoding = new UTF8Encoding(false),
-        };
-        foreach (var arg in command.Arguments)
-            psi.ArgumentList.Add(arg);
-        foreach (var (key, value) in command.Environment)
-        {
-            if (value is null) psi.Environment.Remove(key);
-            else psi.Environment[key] = value;
-        }
-        return Process.Start(psi) ?? throw new InvalidOperationException("Process.Start returned null.");
-    }
+    private static Process Start(TerminalCommand command) =>
+        Process.Start(command.CreateStartInfo()) ?? throw new InvalidOperationException("Process.Start returned null.");
 
     private async Task PumpStandardOutputAsync()
     {
@@ -314,8 +295,7 @@ public sealed class PythonSession : IAsyncDisposable
     private void Kill()
     {
         _ended = true;
-        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+        ProcessManagement.KillTree(_process);
     }
 
     /// <summary>

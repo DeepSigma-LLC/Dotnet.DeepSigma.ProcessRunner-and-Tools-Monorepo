@@ -21,7 +21,7 @@ public class TerminalTest
     [Fact]
     public async Task Terminal_RunAsync_CapturesExitCodeStdoutAndStderr()
     {
-        var result = Unwrap(await Terminal.RunAsync(Shell.Run("echo out&& echo err 1>&2"), ct: TestContext.Current.CancellationToken));
+        var result = Value(await Terminal.RunAsync(Shell.Run("echo out&& echo err 1>&2"), ct: TestContext.Current.CancellationToken));
 
         Assert.Equal(0, result.ExitCode);
         Assert.True(result.IsSuccess);
@@ -32,7 +32,7 @@ public class TerminalTest
     [Fact]
     public void Terminal_Run_ReturnsProcessFailedExceptionWithResultOnNonzeroExit()
     {
-        var exception = ErrorOf(Terminal.Run(Shell.Run("echo boom 1>&2&& exit 17")));
+        var exception = Error(Terminal.Run(Shell.Run("echo boom 1>&2&& exit 17")));
 
         var failed = Assert.IsType<ProcessFailedException>(exception);
         Assert.Equal(17, failed.ExitCode);
@@ -43,7 +43,7 @@ public class TerminalTest
     [Fact]
     public void Terminal_Run_HonorsCustomSuccessExitCodes()
     {
-        var result = Unwrap(Terminal.Run(Shell.Run("exit 3").WithSuccessExitCodes(0, 3)));
+        var result = Value(Terminal.Run(Shell.Run("exit 3").WithSuccessExitCodes(0, 3)));
 
         Assert.Equal(3, result.ExitCode);
         Assert.True(result.IsSuccess);
@@ -54,7 +54,7 @@ public class TerminalTest
     {
         var result = Terminal.Run(TerminalCommand.Raw($"deepsigma-missing-{Guid.NewGuid():N}"));
 
-        Assert.IsType<ProcessStartException>(ErrorOf(result));
+        Assert.IsType<ProcessStartException>(Error(result));
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class TerminalTest
             ? Shell.Run("findstr .")
             : Shell.Run("cat");
 
-        var result = Unwrap(Terminal.Run(command.WithStandardInput("piped-in\n")));
+        var result = Value(Terminal.Run(command.WithStandardInput("piped-in\n")));
 
         Assert.Equal("piped-in", result.StandardOutput.Trim());
     }
@@ -74,7 +74,7 @@ public class TerminalTest
     {
         List<OutputLine> lines = [];
 
-        Unwrap(Terminal.Run(Shell.Run("echo one&& echo two"), lines.Add));
+        Value(Terminal.Run(Shell.Run("echo one&& echo two"), lines.Add));
 
         Assert.Equal(["one", "two"], lines.Where(l => l.Stream == OutputStream.StandardOutput).Select(l => l.Text.Trim()));
     }
@@ -89,23 +89,27 @@ public class TerminalTest
             .WithEnvironment("DS_SET", "yes")
             .WithEnvironment("DS_REMOVE", null);
 
-        var result = Unwrap(Terminal.Run(command));
+        var result = Value(Terminal.Run(command));
 
         Assert.Equal("yes-%DS_REMOVE%", result.StandardOutput.Trim());
     }
 
     [Fact]
-    public async Task Terminal_RunAsync_TimesOutAndKillsProcess()
+    public async Task Terminal_RunAsync_TimesOutKillsProcessAndKeepsOutputSoFar()
     {
         var command = (OperatingSystem.IsWindows()
-                ? PowerShell.Run("Start-Sleep -Seconds 30")
-                : Shell.Run("sleep 30"))
-            .WithTimeout(TimeSpan.FromMilliseconds(500));
+                ? Shell.Run("echo started& ping -n 30 127.0.0.1 > nul")
+                : Shell.Run("echo started; sleep 30"))
+            .WithTimeout(TimeSpan.FromSeconds(2));
 
         var clock = Stopwatch.StartNew();
         var result = await Terminal.RunAsync(command, ct: TestContext.Current.CancellationToken);
 
-        Assert.IsType<TimeoutException>(ErrorOf(result));
+        var timeout = Assert.IsType<ProcessTimeoutException>(Error(result));
+        Assert.IsAssignableFrom<TimeoutException>(timeout);
+        Assert.Equal("started", timeout.Result.StandardOutput.Trim());
+        Assert.False(timeout.Result.IsSuccess);
+        Assert.Equal(TimeSpan.FromSeconds(2), timeout.Timeout);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"Took {clock.Elapsed}");
     }
 

@@ -63,7 +63,7 @@ A successful run returns a `ProcessResult`: `ExitCode`, `IsSuccess`, `StandardOu
 | Error | When |
 |---|---|
 | `ProcessFailedException` | The exit code is not a success code. `.Result` holds the full output. |
-| `TimeoutException` | The command ran past its timeout. The process tree was killed. |
+| `ProcessTimeoutException` | The command ran past its timeout and its process tree was killed. `.Result` holds the output captured until then. Derives from `TimeoutException`. |
 | `ToolNotFoundException` | The command's tool is not installed. The message says how to install it. |
 | `ProcessStartException` | The program could not be started (base class of `ToolNotFoundException`). |
 
@@ -115,10 +115,11 @@ using DeepSigma.ProcessRunner.Sessions;
 
 await using var shell = TerminalSession.Start(@"C:\projects");
 await shell.ExecuteAsync("cd app");
-ProcessResult r = await shell.ExecuteAsync("dir");   // returns the result directly, with the exit code
+if (await shell.ExecuteAsync("dir") is SuccessResult<ProcessResult> { Result: var listing })
+    Console.WriteLine(listing.StandardOutput);
 ```
 
-Cancelling `ExecuteAsync` stops waiting but cannot interrupt the command; the next call waits for it to finish and discards its output. For multi-turn Python, use `PythonSession` in `DeepSigma.PythonRunner`, which returns typed results instead of scraping prompts.
+`ExecuteAsync` returns results like `Terminal.RunAsync`: a non-zero exit code is a `ProcessFailedException` with the output attached. Cancelling it stops waiting but cannot interrupt the command; the next call waits for it to finish and discards its output. For multi-turn Python, use `PythonSession` in `DeepSigma.PythonRunner`, which returns typed results instead of scraping prompts.
 
 ## Timeouts
 
@@ -144,6 +145,8 @@ var killed = ProcessManagement.KillProcessesByName("notepad"); // kills child pr
 
 `ProgramLocator` skips the zero-byte Microsoft Store stubs (e.g. `python3.exe` in WindowsApps) and follows winget's symbolic links.
 
+Starting a process yourself? `command.CreateStartInfo()` gives the same `ProcessStartInfo` this library uses: arguments, environment and encodings applied, all streams redirected. Read stdout and stderr concurrently and close stdin. `ProcessManagement.KillTree(process)` stops a process and its children without throwing if it has already exited.
+
 ## Testing your own code
 
 Depend on `IProcessRunner` instead of the static `Terminal`, and pass a fake in tests. `SystemProcessRunner.Instance` is the real one.
@@ -161,7 +164,7 @@ public sealed class Deployer(IProcessRunner runner)
 |---|---|
 | `DeepSigma.ProcessRunner` | `Terminal`, `TerminalCommand`, `ToolInfo` |
 | `DeepSigma.ProcessRunner.Execution` | `ProcessResult`, `OutputLine`, `ProcessStream`, `IProcessRunner`, `SystemProcessRunner` |
-| `DeepSigma.ProcessRunner.Exceptions` | `ProcessFailedException`, `ProcessStartException`, `ToolNotFoundException` |
+| `DeepSigma.ProcessRunner.Exceptions` | `ProcessFailedException`, `ProcessTimeoutException`, `ProcessStartException`, `ToolNotFoundException` |
 | `DeepSigma.ProcessRunner.Shells` | `Shell`, `PowerShell` |
 | `DeepSigma.ProcessRunner.Sessions` | `TerminalSession` |
 | `DeepSigma.ProcessRunner.Processes` | `ProgramLocator`, `ProcessManagement`, `ProcessInfo` |

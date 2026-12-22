@@ -43,7 +43,7 @@ public sealed class SystemProcessRunner : IProcessRunner
         using (process)
         using (var timeout = new CancellationTokenSource(command.Timeout))
         using (var stop = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token))
-        using (stop.Token.Register(() => Kill(process)))
+        using (stop.Token.Register(() => ProcessManagement.KillTree(process)))
         {
             try
             {
@@ -60,57 +60,32 @@ public sealed class SystemProcessRunner : IProcessRunner
                 await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
 
                 ct.ThrowIfCancellationRequested();
-                if (timeout.IsCancellationRequested)
-                    return new ErrorResult(new TimeoutException($"Timed out after {command.Timeout}: {command}"));
 
                 int code = process.ExitCode;
+                bool timedOut = timeout.IsCancellationRequested;
                 var result = new ProcessResult(
-                    command.ToString(), code, command.SuccessExitCodes.Contains(code),
+                    command.ToString(), code, !timedOut && command.SuccessExitCodes.Contains(code),
                     await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false), clock.Elapsed);
 
+                // A timeout keeps the output captured so far, like a failure does.
+                if (timedOut)
+                    return new ErrorResult(new ProcessTimeoutException(result, command.Timeout));
                 return result.IsSuccess
                     ? new SuccessResult<ProcessResult>(result)
                     : new ErrorResult(new ProcessFailedException(result));
             }
             finally
             {
-                Kill(process); // also covers exceptions thrown by the caller's onOutput callback
+                ProcessManagement.KillTree(process); // also covers exceptions thrown by the caller's onOutput callback
             }
         }
     }
 
     private static Process Start(TerminalCommand command)
     {
-        var psi = new ProcessStartInfo(command.FileName)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardInputEncoding = command.Encoding,
-            StandardOutputEncoding = command.Encoding,
-            StandardErrorEncoding = command.Encoding,
-        };
-
-        if (command.VerbatimArguments is { } verbatim && OperatingSystem.IsWindows())
-            psi.Arguments = verbatim;
-        else
-            foreach (var arg in command.Arguments)
-                psi.ArgumentList.Add(arg); // no quoting to get wrong
-
-        foreach (var (key, value) in command.Environment)
-        {
-            if (value is null) psi.Environment.Remove(key);
-            else psi.Environment[key] = value;
-        }
-
-        if (!string.IsNullOrEmpty(command.WorkingDirectory))
-            psi.WorkingDirectory = command.WorkingDirectory;
-
         try
         {
-            return Process.Start(psi) ?? throw new ProcessStartException(command.FileName, null);
+            return Process.Start(command.CreateStartInfo()) ?? throw new ProcessStartException(command.FileName, null);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
@@ -139,11 +114,5 @@ public sealed class SystemProcessRunner : IProcessRunner
             process.StandardInput.Close(); // ALWAYS close: the EOF is what stops a child waiting on input
         }
         catch (IOException) { } // child exited early; its exit code and stderr say why
-    }
-
-    private static void Kill(Process process)
-    {
-        try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
     }
 }

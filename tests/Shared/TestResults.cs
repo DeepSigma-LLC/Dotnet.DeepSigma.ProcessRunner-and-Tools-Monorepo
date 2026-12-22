@@ -1,21 +1,22 @@
 using DeepSigma.Core.Monads;
-using DeepSigma.ProcessRunner.Execution;
+using Xunit;
 
 namespace DeepSigma.TestSupport;
 
 /// <summary>Helpers for asserting on <see cref="ResultMonad{T}"/> values.</summary>
 internal static class TestResults
 {
-    public static ProcessResult Unwrap(ResultMonad<ProcessResult> result) => result switch
+    /// <summary>The success value; rethrows the error's exception so the test fails with the real cause.</summary>
+    public static T Value<T>(ResultMonad<T> result) => result switch
     {
-        SuccessResult<ProcessResult> { Result: { } value } => value,
+        SuccessResult<T> success => success.Result!,
         ErrorResult error => throw error.Exception,
-        _ => throw new InvalidOperationException("Unexpected terminal result.")
     };
 
-    public static Exception ErrorOf<T>(ResultMonad<T> result) => result switch
+    /// <summary>The error's exception; fails the test if the result is a success.</summary>
+    public static Exception Error<T>(ResultMonad<T> result) => result switch
     {
         ErrorResult error => error.Exception,
-        _ => throw new InvalidOperationException("Expected an error result.")
+        SuccessResult<T> success => throw new Xunit.Sdk.XunitException($"Expected an error, but got success: {success.Result}"),
     };
 }

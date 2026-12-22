@@ -11,7 +11,7 @@ public class NpmIntegrationTest
     {
         Assert.SkipUnless(Terminal.Exists("npm"), "npm is not installed.");
 
-        var result = Unwrap(Terminal.Run(Npm.Run("--version")));
+        var result = Value(Terminal.Run(Npm.Run("--version")));
 
         Assert.Matches(@"^\d+\.\d+\.\d+", result.StandardOutput.Trim());
     }

@@ -1,3 +1,4 @@
+using DeepSigma.TestSupport;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
@@ -7,30 +8,16 @@ using Xunit;
 namespace DeepSigma.PythonRunner.Test;
 
 /// <summary>
-/// PythonEnvironment.CreateAsync with a recording runner: checks which commands run, in what order. Nothing is spawned.
+/// PythonEnvironment.CreateAsync with a fake runner: checks which commands run, in what order. Nothing is spawned.
 /// </summary>
 public class VirtualEnvTest : IDisposable
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("ds-venv-plan-").FullName;
+    private readonly TempDirectory _temp = new("ds-venv-plan-");
+    private string _dir => _temp.Path;
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose() => _temp.Dispose();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    private sealed class RecordingRunner(int failAt = -1) : IProcessRunner
-    {
-        public List<TerminalCommand> Commands { get; } = [];
-
-        public Task<ResultMonad<ProcessResult>> RunAsync(
-            TerminalCommand command, Action<OutputLine>? onOutput = null, CancellationToken ct = default)
-        {
-            Commands.Add(command);
-            var result = new ProcessResult(command.ToString(), Commands.Count - 1 == failAt ? 1 : 0, Commands.Count - 1 != failAt, "", "boom", TimeSpan.Zero);
-            return Task.FromResult<ResultMonad<ProcessResult>>(result.IsSuccess
-                ? new SuccessResult<ProcessResult>(result)
-                : new ErrorResult(new ProcessFailedException(result)));
-        }
-    }
 
     private string Requirements()
     {
@@ -42,7 +29,7 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task Pip_CreatesWithVenvModuleThenInstallsRequirementsThenPackages()
     {
-        var runner = new RecordingRunner();
+        var runner = new FakeProcessRunner();
         string venv = Path.Combine(_dir, ".venv");
         var options = new VirtualEnvOptions { RequirementsFile = Requirements(), Packages = ["requests"], Installer = PythonInstaller.Pip };
 
@@ -63,7 +50,7 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task Uv_CreatesSeededVenvAndInstallsIntoIt()
     {
-        var runner = new RecordingRunner();
+        var runner = new FakeProcessRunner();
         string venv = Path.Combine(_dir, ".venv");
         var options = new VirtualEnvOptions { RequirementsFile = Requirements(), Installer = PythonInstaller.Uv };
 
@@ -85,7 +72,7 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task ExistingEnvironment_IsReusedButRequirementsAreStillInstalled()
     {
-        var runner = new RecordingRunner();
+        var runner = new FakeProcessRunner();
         string venv = Path.Combine(_dir, ".venv");
         string interpreter = new PythonEnvironment(venv).Interpreter;
         Directory.CreateDirectory(Path.GetDirectoryName(interpreter)!);
@@ -103,7 +90,7 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task MissingRequirementsFile_FailsBeforeRunningAnything()
     {
-        var runner = new RecordingRunner();
+        var runner = new FakeProcessRunner();
 
         var result = await PythonEnvironment.CreateAsync(Path.Combine(_dir, ".venv"),
             new VirtualEnvOptions { RequirementsFile = Path.Combine(_dir, "missing.txt") }, runner: runner, ct: Ct);
@@ -115,7 +102,7 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task FailedStep_StopsAndReturnsItsError()
     {
-        var runner = new RecordingRunner(failAt: 0);
+        var runner = new FakeProcessRunner { FailAt = 0 };
 
         var result = await PythonEnvironment.CreateAsync(Path.Combine(_dir, ".venv"),
             new VirtualEnvOptions { RequirementsFile = Requirements(), Installer = PythonInstaller.Pip }, runner: runner, ct: Ct);
@@ -127,8 +114,8 @@ public class VirtualEnvTest : IDisposable
     [Fact]
     public async Task Timeout_AppliesToEveryStep_OtherwiseEachCommandsDefault()
     {
-        var withTimeout = new RecordingRunner();
-        var withDefaults = new RecordingRunner();
+        var withTimeout = new FakeProcessRunner();
+        var withDefaults = new FakeProcessRunner();
         string venv = Path.Combine(_dir, ".venv");
 
         await PythonEnvironment.CreateAsync(venv, new VirtualEnvOptions { Packages = ["x"], Installer = PythonInstaller.Pip, Timeout = TimeSpan.FromHours(1) },

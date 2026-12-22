@@ -9,7 +9,7 @@ public class ShellTest
     [Fact]
     public void Shell_Run_PassesQuotesThroughToTheShell()
     {
-        var result = Unwrap(Terminal.Run(Shell.Run("echo \"a  b\"")));
+        var result = Value(Terminal.Run(Shell.Run("echo \"a  b\"")));
 
         Assert.Equal("\"a  b\"", result.StandardOutput.Trim());
     }
@@ -36,7 +36,7 @@ public class ShellTest
             File.WriteAllText(shim,
                 "@node -e \"process.stdout.write(JSON.stringify(process.argv.slice(1)))\" %*\r\n");
 
-            var result = Unwrap(Terminal.Run(Shell.RunBatch(shim, "first", argument, "last")));
+            var result = Value(Terminal.Run(Shell.RunBatch(shim, "first", argument, "last")));
 
             string[]? argv = System.Text.Json.JsonSerializer.Deserialize<string[]>(result.StandardOutput);
             Assert.Equal(["first", argument, "last"], argv ?? []);

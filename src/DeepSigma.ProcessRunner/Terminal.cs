@@ -1,5 +1,6 @@
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Execution;
+using DeepSigma.ProcessRunner.Internal;
 using DeepSigma.ProcessRunner.Processes;
 
 namespace DeepSigma.ProcessRunner;
@@ -43,16 +44,8 @@ public static class Terminal
     /// <summary>
     /// Runs the command and returns its trimmed stdout. The shortcut for commands you only want text from.
     /// </summary>
-    public static async Task<ResultMonad<string>> GetOutputAsync(TerminalCommand command, CancellationToken ct = default)
-    {
-        var result = await RunAsync(command, null, ct).ConfigureAwait(false);
-        return result switch
-        {
-            SuccessResult<ProcessResult> { Result: { } process } => new SuccessResult<string>(process.StandardOutput.Trim()),
-            ErrorResult error => error,
-            _ => new ErrorResult(new InvalidOperationException("Unexpected result type.")),
-        };
-    }
+    public static Task<ResultMonad<string>> GetOutputAsync(TerminalCommand command, CancellationToken ct = default)
+        => RunAsync(command, null, ct).Map(process => process.StandardOutput.Trim());
 
     /// <summary>
     /// Synchronous <see cref="GetOutputAsync"/>. Blocks the calling thread.

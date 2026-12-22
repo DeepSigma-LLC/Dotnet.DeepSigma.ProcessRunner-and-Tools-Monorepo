@@ -50,7 +50,7 @@ public class ToolInfoTest
         string marker = Path.Combine(Path.GetTempPath(), $"ds-not-started-{Guid.NewGuid():N}");
         var command = Shell.Run($"echo started> \"{marker}\"").WithTool(Missing);
 
-        var exception = ErrorOf(Terminal.Run(command));
+        var exception = Error(Terminal.Run(command));
 
         var notFound = Assert.IsType<ToolNotFoundException>(exception);
         Assert.IsAssignableFrom<ProcessStartException>(notFound);
@@ -65,7 +65,7 @@ public class ToolInfoTest
     {
         var command = Shell.Run("echo tool-present").WithTool(new ToolInfo("Shell", OperatingSystem.IsWindows() ? "cmd" : "sh"));
 
-        var result = Unwrap(Terminal.Run(command));
+        var result = Value(Terminal.Run(command));
 
         Assert.Equal("tool-present", result.StandardOutput.Trim());
     }

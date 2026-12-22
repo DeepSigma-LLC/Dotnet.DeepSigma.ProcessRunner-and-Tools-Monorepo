@@ -1,10 +1,10 @@
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Execution;
+using DeepSigma.ProcessRunner.Internal;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Channels;
 
 namespace DeepSigma.FileSearch;
 
@@ -41,49 +41,16 @@ public sealed class FileSearcher(IProcessRunner? runner = null)
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // The runner reports lines through a callback; a channel turns that into a stream we can yield from.
-        var matches = Channel.CreateUnbounded<SearchMatch>(new() { SingleReader = true, SingleWriter = true });
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        Exception? failure = null;
-
-        Task run = Task.Run(async () =>
+        // Disposing the stream (also when the caller stops enumerating early) stops ripgrep.
+        await using var stream = _runner.Stream(Ripgrep.Search(options), ct);
+        await foreach (var line in stream.Lines.WithCancellation(ct).ConfigureAwait(false))
         {
-            try
-            {
-                var result = await _runner.RunAsync(Ripgrep.Search(options), line =>
-                {
-                    if (line.Stream == OutputStream.StandardOutput && RipgrepJson.TryParseMatch(line.Text, out var match))
-                        matches.Writer.TryWrite(match with { Path = Relative(match.Path, options) });
-                }, stop.Token).ConfigureAwait(false);
-
-                if (result is ErrorResult error)
-                    failure = error.Exception;
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-            finally
-            {
-                matches.Writer.TryComplete();
-            }
-        }, CancellationToken.None);
-
-        try
-        {
-            await foreach (var match in matches.Reader.ReadAllAsync(ct).ConfigureAwait(false))
-                yield return match;
-
-            await run.ConfigureAwait(false);
-            if (failure is not null)
-                ExceptionDispatchInfo.Throw(failure);
+            if (line.Stream == OutputStream.StandardOutput && RipgrepJson.TryParseMatch(line.Text, out var match))
+                yield return match with { Path = Relative(match.Path, options) };
         }
-        finally
-        {
-            // Runs when the caller stops early too: stop ripgrep and wait for it to exit.
-            await stop.CancelAsync().ConfigureAwait(false);
-            try { await run.ConfigureAwait(false); } catch { /* already reported, or we stopped it */ }
-        }
+
+        if (await stream.Result.ConfigureAwait(false) is ErrorResult error)
+            ExceptionDispatchInfo.Throw(error.Exception);
     }
 
     /// <summary>
@@ -158,19 +125,18 @@ public sealed class FileSearcher(IProcessRunner? runner = null)
         }
         string dotnetReplacement = options.FixedStrings ? replacement.Replace("$", "$$") : replacement;
 
-        var files = Lines(await _runner.RunAsync(Ripgrep.FilesWithMatches(options), null, ct).ConfigureAwait(false), options);
-        if (files is not SuccessResult<IReadOnlyList<string>> { Result: { } paths })
-            return files is ErrorResult error ? error : new ErrorResult(new InvalidOperationException("Unexpected result."));
-
         string baseDirectory = options.WorkingDirectory ?? Directory.GetCurrentDirectory();
-        List<FileReplacement> results = [];
-        foreach (string relative in paths)
+        var files = Lines(await _runner.RunAsync(Ripgrep.FilesWithMatches(options), null, ct).ConfigureAwait(false), options);
+        return files.Map(paths =>
         {
-            ct.ThrowIfCancellationRequested();
-            string path = Path.GetFullPath(relative, baseDirectory);
-            results.Add(ReplaceInFile(path, regex, dotnetReplacement, dryRun));
-        }
-        return new SuccessResult<IReadOnlyList<FileReplacement>>(results);
+            List<FileReplacement> results = [];
+            foreach (string relative in paths)
+            {
+                ct.ThrowIfCancellationRequested();
+                results.Add(ReplaceInFile(Path.GetFullPath(relative, baseDirectory), regex, dotnetReplacement, dryRun));
+            }
+            return (IReadOnlyList<FileReplacement>)results;
+        });
     }
 
     private static FileReplacement ReplaceInFile(string path, Regex regex, string replacement, bool dryRun)
@@ -263,12 +229,10 @@ public sealed class FileSearcher(IProcessRunner? runner = null)
             ? path[2..]
             : path;
 
-    private static ResultMonad<IReadOnlyList<string>> Lines(ResultMonad<ProcessResult> result, FileFilter filter) => result switch
-    {
-        SuccessResult<ProcessResult> { Result: { } process } => new SuccessResult<IReadOnlyList<string>>(
-            [.. process.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Select(path => Relative(path, filter))]),
-        ErrorResult error => error,
-        _ => new ErrorResult(new InvalidOperationException("Unexpected result.")),
-    };
+    private static ResultMonad<IReadOnlyList<string>> Lines(ResultMonad<ProcessResult> result, FileFilter filter) =>
+        result.Map(process => (IReadOnlyList<string>)
+        [
+            .. process.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(path => Relative(path, filter)),
+        ]);
 }

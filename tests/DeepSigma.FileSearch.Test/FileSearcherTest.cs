@@ -1,3 +1,5 @@
+using DeepSigma.TestSupport;
+using static DeepSigma.TestSupport.TestResults;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Exceptions;
 using System.Text;
@@ -21,17 +23,10 @@ public class FileSearcherTest
         """{"data":{"stats":{"matches":1}},"type":"summary"}""",
     ];
 
-    private static IReadOnlyList<T> Value<T>(ResultMonad<IReadOnlyList<T>> result) => result switch
-    {
-        SuccessResult<IReadOnlyList<T>> { Result: { } value } => value,
-        ErrorResult error => throw error.Exception,
-        _ => throw new InvalidOperationException("Unexpected result."),
-    };
-
     [Fact]
     public async Task FindAsync_ParsesMatchesAndConvertsByteOffsetsToCharacters()
     {
-        var matches = Value(await new FileSearcher(new FakeRunner(RgJson)).FindAsync(new SearchOptions("w.rld"), Ct));
+        var matches = Value(await new FileSearcher(new FakeProcessRunner(RgJson)).FindAsync(new SearchOptions("w.rld"), Ct));
 
         var match = Assert.Single(matches);
         Assert.Equal("a.txt", match.Path);
@@ -52,7 +47,7 @@ public class FileSearcherTest
             $$$"""{"type":"match","data":{"path":{"bytes":"{{{pathBytes}}}"},"lines":{"text":"a1 b2 a3\r\n"},"line_number":9,"submatches":[{"match":{"text":"a1"},"start":0,"end":2},{"match":{"text":"a3"},"start":6,"end":8}]}}""",
         ];
 
-        var match = Assert.Single(Value(await new FileSearcher(new FakeRunner(lines)).FindAsync(new SearchOptions("a\\d"), Ct)));
+        var match = Assert.Single(Value(await new FileSearcher(new FakeProcessRunner(lines)).FindAsync(new SearchOptions("a\\d"), Ct)));
 
         Assert.Equal("odd/name.txt", match.Path);
         Assert.Equal("a1 b2 a3", match.LineText);
@@ -64,7 +59,7 @@ public class FileSearcherTest
     {
         var missing = new ToolNotFoundException(Ripgrep.Tool);
 
-        var result = await new FileSearcher(new FakeRunner([], missing)).FindAsync(new SearchOptions("x"), Ct);
+        var result = await new FileSearcher(new FakeProcessRunner { ReturnsError = missing }).FindAsync(new SearchOptions("x"), Ct);
 
         Assert.True(result is ErrorResult { Exception: ToolNotFoundException });
     }
@@ -72,7 +67,7 @@ public class FileSearcherTest
     [Fact]
     public async Task SearchAsync_StoppingEarlyCancelsRipgrep()
     {
-        var runner = new FakeRunner(RgJson, waitForCancellation: true);
+        var runner = new FakeProcessRunner(RgJson) { WaitForCancellation = true };
 
         await foreach (var _ in new FileSearcher(runner).SearchAsync(new SearchOptions("x"), Ct))
             break;
@@ -83,8 +78,8 @@ public class FileSearcherTest
     [Fact]
     public async Task Paths_DropTheDotPrefixAddedForTheWorkingDirectory()
     {
-        var files = Value(await new FileSearcher(new FakeRunner([@".\a.cs", "./src/b.cs"])).ListFilesAsync(new FileFilter(), Ct));
-        var explicitPaths = Value(await new FileSearcher(new FakeRunner(["./src/b.cs"])).ListFilesAsync(new FileFilter { Paths = ["./src"] }, Ct));
+        var files = Value(await new FileSearcher(new FakeProcessRunner([@".\a.cs", "./src/b.cs"])).ListFilesAsync(new FileFilter(), Ct));
+        var explicitPaths = Value(await new FileSearcher(new FakeProcessRunner(["./src/b.cs"])).ListFilesAsync(new FileFilter { Paths = ["./src"] }, Ct));
 
         Assert.Equal(["a.cs", "src/b.cs"], files);
         Assert.Equal(["./src/b.cs"], explicitPaths); // the caller's own paths are reported as given
@@ -93,7 +88,7 @@ public class FileSearcherTest
     [Fact]
     public async Task ListFilesAsync_ReturnsOnePathPerLine()
     {
-        var files = Value(await new FileSearcher(new FakeRunner(["a.cs", "src/b.cs", ""])).ListFilesAsync(new FileFilter(), Ct));
+        var files = Value(await new FileSearcher(new FakeProcessRunner(["a.cs", "src/b.cs", ""])).ListFilesAsync(new FileFilter(), Ct));
 
         Assert.Equal(["a.cs", "src/b.cs"], files);
     }
@@ -104,7 +99,7 @@ public class FileSearcherTest
         using var dir = new TempDirectory();
         string withBom = dir.Write("bom.txt", "foo one\r\nfoo two\r\n", new UTF8Encoding(true));
         string noBom = dir.Write("plain.txt", "a foo\n", new UTF8Encoding(false));
-        var searcher = new FileSearcher(new FakeRunner(["bom.txt", "plain.txt"]));
+        var searcher = new FileSearcher(new FakeProcessRunner(["bom.txt", "plain.txt"]));
 
         var results = Value(await searcher.ReplaceAsync(new SearchOptions("foo") { WorkingDirectory = dir.Path }, "bar", ct: Ct));
 
@@ -121,7 +116,7 @@ public class FileSearcherTest
         using var dir = new TempDirectory();
         string file = dir.Write("a.txt", "foo foo", new UTF8Encoding(false));
 
-        var results = Value(await new FileSearcher(new FakeRunner(["a.txt"]))
+        var results = Value(await new FileSearcher(new FakeProcessRunner(["a.txt"]))
             .ReplaceAsync(new SearchOptions("foo") { WorkingDirectory = dir.Path }, "bar", dryRun: true, Ct));
 
         Assert.Equal(2, Assert.Single(results).Replacements);
@@ -135,9 +130,9 @@ public class FileSearcherTest
         string regexFile = dir.Write("r.txt", "key=value", new UTF8Encoding(false));
         string literalFile = dir.Write("l.txt", "price (a.b)", new UTF8Encoding(false));
 
-        await new FileSearcher(new FakeRunner(["r.txt"]))
+        await new FileSearcher(new FakeProcessRunner(["r.txt"]))
             .ReplaceAsync(new SearchOptions(@"(\w+)=(\w+)") { WorkingDirectory = dir.Path }, "$2=$1", ct: Ct);
-        await new FileSearcher(new FakeRunner(["l.txt"]))
+        await new FileSearcher(new FakeProcessRunner(["l.txt"]))
             .ReplaceAsync(new SearchOptions("(a.b)") { WorkingDirectory = dir.Path, FixedStrings = true }, "$5", ct: Ct);
 
         Assert.Equal("value=key", File.ReadAllText(regexFile));
@@ -151,7 +146,7 @@ public class FileSearcherTest
         string legacy = dir.WriteBytes("legacy.txt", [.. Encoding.ASCII.GetBytes("foo caf"), 0xE9]); // 'é' in Windows-1252
         string noDotnetMatch = dir.Write("other.txt", "nothing here", new UTF8Encoding(false));
 
-        var results = Value(await new FileSearcher(new FakeRunner(["legacy.txt", "other.txt"]))
+        var results = Value(await new FileSearcher(new FakeProcessRunner(["legacy.txt", "other.txt"]))
             .ReplaceAsync(new SearchOptions("foo") { WorkingDirectory = dir.Path }, "bar", ct: Ct));
 
         Assert.All(results, r => Assert.True(r.Skipped));
@@ -164,7 +159,7 @@ public class FileSearcherTest
     [Fact]
     public async Task ReplaceAsync_RejectsAnInvalidDotnetPatternBeforeRunningRipgrep()
     {
-        var runner = new FakeRunner(["a.txt"]);
+        var runner = new FakeProcessRunner(["a.txt"]);
 
         var result = await new FileSearcher(runner).ReplaceAsync(new SearchOptions("(unclosed"), "x", ct: Ct);
 
@@ -176,7 +171,7 @@ public class FileSearcherTest
     public async Task Timeout_ReachesRipgrepForEveryOperation()
     {
         var hour = TimeSpan.FromHours(1);
-        var runner = new FakeRunner([]);
+        var runner = new FakeProcessRunner();
         var searcher = new FileSearcher(runner);
 
         await searcher.FindAsync(new SearchOptions("x") { Timeout = hour }, Ct);

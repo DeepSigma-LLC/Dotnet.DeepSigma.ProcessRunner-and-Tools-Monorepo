@@ -2,6 +2,7 @@ using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
 using Xunit;
+using DeepSigma.TestSupport;
 using static DeepSigma.TestSupport.TestResults;
 
 namespace DeepSigma.GitClient.Test;
@@ -13,18 +14,11 @@ public class GitRepositoryIntegrationTest
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static T Value<T>(ResultMonad<T> result) => result switch
-    {
-        SuccessResult<T> { Result: { } value } => value,
-        ErrorResult error => throw error.Exception,
-        _ => throw new InvalidOperationException("Unexpected result."),
-    };
-
     /// <summary>A throwaway repository. Commits set their own identity and skip signing and hooks,
     /// so the developer's global git config cannot affect the tests.</summary>
     private sealed class TempRepo : IDisposable
     {
-        public string Path { get; } = Directory.CreateTempSubdirectory("ds-git-").FullName;
+        private readonly TempDirectory _directory = new("ds-git-");
 
         public TempRepo(bool init = true)
         {
@@ -32,8 +26,10 @@ public class GitRepositoryIntegrationTest
             if (init) Run("init", "--quiet", "--initial-branch=main");
         }
 
+        public string Path => _directory.Path;
+
         /// <summary>A path inside this temporary directory that does not exist yet, e.g. a clone target.</summary>
-        public string Child(string name) => System.IO.Path.Combine(Path, name);
+        public string Child(string name) => _directory.Child(name);
 
         public static TempRepo WithCommits(params string[] messages)
         {
@@ -47,21 +43,15 @@ public class GitRepositoryIntegrationTest
             return repo;
         }
 
-        public void Run(params string[] args) => Unwrap(Terminal.Run(Git.Run(args).In(Path)));
+        public void Run(params string[] args) => Value(Terminal.Run(Git.Run(args).In(Path)));
 
         public void Commit(string message) => Run(
             "-c", "user.name=Test Author", "-c", "user.email=author@example.invalid", "-c", "commit.gpgsign=false",
             "commit", "--quiet", "--no-verify", "--message", message);
 
-        public void Write(string file, string contents) => File.WriteAllText(System.IO.Path.Combine(Path, file), contents);
+        public void Write(string file, string contents) => _directory.Write(file, contents);
 
-        public void Dispose()
-        {
-            // git marks object files read-only, which Directory.Delete refuses on Windows.
-            foreach (var file in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories))
-                File.SetAttributes(file, FileAttributes.Normal);
-            try { Directory.Delete(Path, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        }
+        public void Dispose() => _directory.Dispose(); // also clears git's read-only object files
     }
 
     [Fact]
@@ -213,18 +203,12 @@ public class GitRepositoryIntegrationTest
     public async Task Status_OutsideARepository_IsAnError()
     {
         Assert.SkipUnless(Git.Tool.IsInstalled, "git is not installed.");
-        string dir = Directory.CreateTempSubdirectory("ds-not-a-repo-").FullName;
-        try
-        {
-            var result = await new GitRepository(dir).StatusAsync(Ct);
+        using var dir = new TempDirectory("ds-not-a-repo-");
 
-            Assert.True(result is ErrorResult { Exception: ProcessFailedException { ExitCode: 128 } },
-                $"Expected exit code 128 (is the temp directory inside a git repository?): {result}");
-        }
-        finally
-        {
-            Directory.Delete(dir);
-        }
+        var result = await new GitRepository(dir.Path).StatusAsync(Ct);
+
+        Assert.True(result is ErrorResult { Exception: ProcessFailedException { ExitCode: 128 } },
+            $"Expected exit code 128 (is the temp directory inside a git repository?): {result}");
     }
 
     [Fact]

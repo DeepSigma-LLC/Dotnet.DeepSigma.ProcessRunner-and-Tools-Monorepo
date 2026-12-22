@@ -1,3 +1,5 @@
+using DeepSigma.ProcessRunner.Exceptions;
+using static DeepSigma.TestSupport.TestResults;
 using DeepSigma.ProcessRunner.Sessions;
 using Xunit;
 
@@ -6,17 +8,27 @@ namespace DeepSigma.ProcessRunner.Test.Sessions;
 public class TerminalSessionTest
 {
     [Fact]
-    public async Task TerminalSession_ExecuteAsync_ReturnsProcessResult()
+    public async Task TerminalSession_ExecuteAsync_ReturnsResultsLikeTheRunner()
     {
         await using var session = TerminalSession.Start();
 
-        var ok = await session.ExecuteAsync("echo session-ok", TestContext.Current.CancellationToken);
-        var failed = await session.ExecuteAsync(OperatingSystem.IsWindows() ? "cmd /c exit 5" : "(exit 5)", TestContext.Current.CancellationToken);
+        var ok = Value(await session.ExecuteAsync("echo session-ok", TestContext.Current.CancellationToken));
+        var failed = Error(await session.ExecuteAsync(OperatingSystem.IsWindows() ? "cmd /c exit 5" : "(exit 5)", TestContext.Current.CancellationToken));
 
         Assert.True(ok.IsSuccess);
         Assert.Equal("session-ok", ok.StandardOutput);
-        Assert.Equal(5, failed.ExitCode);
-        Assert.False(failed.IsSuccess);
+        var failure = Assert.IsType<ProcessFailedException>(failed);
+        Assert.Equal(5, failure.ExitCode);
+    }
+
+    [Fact]
+    public async Task TerminalSession_AfterDispose_IsNotRunningAndReportsAnError()
+    {
+        var session = TerminalSession.Start();
+        await session.DisposeAsync();
+
+        Assert.False(session.IsRunning); // used to throw once the process object was disposed
+        Assert.IsType<InvalidOperationException>(Error(await session.ExecuteAsync("echo x", TestContext.Current.CancellationToken)));
     }
 
     [Fact]
@@ -31,7 +43,7 @@ public class TerminalSessionTest
         using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.ExecuteAsync(slow, cts.Token));
 
-        var next = await session.ExecuteAsync("echo fresh-output", ct);
+        var next = Value(await session.ExecuteAsync("echo fresh-output", ct));
 
         Assert.Equal("fresh-output", next.StandardOutput);
         Assert.Equal(0, next.ExitCode);

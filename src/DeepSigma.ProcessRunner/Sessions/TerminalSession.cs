@@ -1,6 +1,8 @@
+using DeepSigma.Core.Monads;
+using DeepSigma.ProcessRunner.Exceptions;
 using DeepSigma.ProcessRunner.Execution;
+using DeepSigma.ProcessRunner.Processes;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace DeepSigma.ProcessRunner.Sessions;
@@ -37,6 +39,7 @@ public sealed class TerminalSession : IAsyncDisposable
 
     private TaskCompletionSource<bool>? _pendingMarker;
     private string? _pendingMarkerText;
+    private volatile bool _disposed;
 
     /// <summary>
     /// Raw stdout chunks, prompt noise removed. Fires on a thread-pool thread.
@@ -54,7 +57,15 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <summary>
     /// Indicates whether the shell process is still running. If false, the process has exited and no further commands can be sent.
     /// </summary>
-    public bool IsRunning => !_process.HasExited;
+    public bool IsRunning
+    {
+        get
+        {
+            if (_disposed) return false;
+            try { return !_process.HasExited; }
+            catch (InvalidOperationException) { return false; } // the process object is gone
+        }
+    }
 
     private TerminalSession(Process process, string promptToken, bool isWindows)
     {
@@ -86,10 +97,10 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <returns>A running session. Dispose it to end the shell.</returns>
     public static TerminalSession Start(string? workingDirectory = null)
     {
-        bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+        bool isWindows = OperatingSystem.IsWindows();
         string token = $"__P{Guid.NewGuid():N}__";
 
-        var psi = new ProcessStartInfo
+        var shell = new TerminalCommand
         {
             FileName = isWindows ? "cmd.exe" : "/bin/sh", // sh exists everywhere; bash is absent on Alpine
 
@@ -97,25 +108,11 @@ public sealed class TerminalSession : IAsyncDisposable
             //          and we set the prompt to a token we can strip out reliably.
             // Unix:    -s reads commands from the stdin pipe non-interactively,
             //          which emits no prompt and no echo at all.
-            Arguments = isWindows ? $"/q /k prompt {token}" : "-s",
-
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
+            Arguments = isWindows ? ["/q", "/k", "prompt", token] : ["-s"],
+            WorkingDirectory = workingDirectory,
         };
 
-        if (!string.IsNullOrEmpty(workingDirectory))
-            psi.WorkingDirectory = workingDirectory;
-
-        // Any Python launched inside this shell inherits these.
-        psi.EnvironmentVariables["PYTHONUNBUFFERED"] = "1";
-        psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-
-        var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        var process = new Process { StartInfo = shell.CreateStartInfo(), EnableRaisingEvents = true };
         process.Start();
 
         var session = new TerminalSession(process, token, isWindows);
@@ -138,13 +135,39 @@ public sealed class TerminalSession : IAsyncDisposable
     /// so results never mix. To stop a runaway command, dispose the session.
     /// </para>
     /// </summary>
-    public async Task<ProcessResult> ExecuteAsync(string command, CancellationToken ct = default)
+    /// <param name="command">The command line, in cmd.exe syntax on Windows and sh syntax elsewhere.</param>
+    /// <param name="ct">Stops waiting for the command (see above). Cancellation throws <see cref="OperationCanceledException"/>.</param>
+    /// <returns>The result when the exit code is 0; otherwise an error holding <see cref="ProcessFailedException"/>
+    /// (with the output), or <see cref="InvalidOperationException"/> if the shell has exited.</returns>
+    public async Task<ResultMonad<ProcessResult>> ExecuteAsync(string command, CancellationToken ct = default)
     {
-        if (_process.HasExited)
-            throw new InvalidOperationException("The shell session has already exited.");
+        if (!IsRunning)
+            return Ended();
 
         await _oneCommandAtATime.WaitAsync(ct).ConfigureAwait(false);
         try
+        {
+            return await ExecuteLockedAsync(command, ct).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex) // the shell exited before the command completed
+        {
+            return new ErrorResult(ex);
+        }
+        catch (IOException)                 // the shell's input pipe is gone
+        {
+            return Ended();
+        }
+        finally
+        {
+            _oneCommandAtATime.Release();
+        }
+    }
+
+    private static ErrorResult Ended() =>
+        new(new InvalidOperationException("The shell session has exited. Start a new one."));
+
+    private async Task<ResultMonad<ProcessResult>> ExecuteLockedAsync(string command, CancellationToken ct)
+    {
         {
             // A previous call was cancelled while its command was still running. The shell is still
             // busy with it, so wait for it to finish and discard its output before starting ours.
@@ -192,13 +215,12 @@ public sealed class TerminalSession : IAsyncDisposable
                 int exitCode = int.TryParse(
                     tail.Trim().Split('\n', 2)[0].Trim(), out int parsed) ? parsed : -1;
 
-                return new ProcessResult(command, exitCode, exitCode == 0,
+                var result = new ProcessResult(command, exitCode, exitCode == 0,
                     Strip(body).Trim(), _rawStderr.ToString().Trim(), clock.Elapsed);
+                return result.IsSuccess
+                    ? new SuccessResult<ProcessResult>(result)
+                    : new ErrorResult(new ProcessFailedException(result));
             }
-        }
-        finally
-        {
-            _oneCommandAtATime.Release();
         }
     }
 
@@ -331,6 +353,8 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         try
         {
             if (!_process.HasExited)
@@ -345,7 +369,7 @@ public sealed class TerminalSession : IAsyncDisposable
                 }
                 catch (OperationCanceledException)
                 {
-                    _process.Kill(entireProcessTree: true);
+                    ProcessManagement.KillTree(_process);
                 }
             }
         }

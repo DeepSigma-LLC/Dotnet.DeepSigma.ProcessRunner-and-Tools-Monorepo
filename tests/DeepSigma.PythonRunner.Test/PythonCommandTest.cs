@@ -64,7 +64,7 @@ public class PythonCommandTest
     {
         string path = Path.Combine(Path.GetTempPath(), $"ds-missing-venv-{Guid.NewGuid():N}");
 
-        var exception = ErrorOf(Terminal.Run(Python.VirtualEnv(path).Inline("print(1)")));
+        var exception = Error(Terminal.Run(Python.VirtualEnv(path).Inline("print(1)")));
 
         var notFound = Assert.IsType<ToolNotFoundException>(exception);
         Assert.Contains($"python -m venv \"{path}\"", notFound.Message);

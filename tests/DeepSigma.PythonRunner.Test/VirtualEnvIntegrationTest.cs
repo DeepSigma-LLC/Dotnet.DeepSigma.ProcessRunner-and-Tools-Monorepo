@@ -1,3 +1,4 @@
+using DeepSigma.TestSupport;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using Xunit;
@@ -11,12 +12,10 @@ namespace DeepSigma.PythonRunner.Test;
 /// </summary>
 public class VirtualEnvIntegrationTest : IDisposable
 {
-    private readonly string _dir = Directory.CreateTempSubdirectory("ds-venv-").FullName;
+    private readonly TempDirectory _temp = new("ds-venv-");
+    private string _dir => _temp.Path;
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() => _temp.Dispose();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -27,17 +26,10 @@ public class VirtualEnvIntegrationTest : IDisposable
         return file;
     }
 
-    private static PythonEnvironment Value(ResultMonad<PythonEnvironment> result) => result switch
-    {
-        SuccessResult<PythonEnvironment> { Result: { } environment } => environment,
-        ErrorResult error => throw error.Exception,
-        _ => throw new InvalidOperationException("Unexpected result."),
-    };
-
     private static void AssertRunsInside(PythonEnvironment environment)
     {
         Assert.True(environment.Exists);
-        string prefix = Unwrap(Terminal.Run(environment.Inline("import sys; print(sys.prefix)"))).StandardOutput.Trim();
+        string prefix = Value(Terminal.Run(environment.Inline("import sys; print(sys.prefix)"))).StandardOutput.Trim();
         Assert.Equal(Path.GetFullPath(environment.Path), Path.GetFullPath(prefix),
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
     }
@@ -54,7 +46,7 @@ public class VirtualEnvIntegrationTest : IDisposable
 
         AssertRunsInside(created);
         Assert.Equal(created.Path, reused.Path);
-        Assert.Contains("pip", Unwrap(Terminal.Run(created.Pip("--version"))).StandardOutput);
+        Assert.Contains("pip", Value(Terminal.Run(created.Pip("--version"))).StandardOutput);
     }
 
     [Fact]
@@ -68,7 +60,7 @@ public class VirtualEnvIntegrationTest : IDisposable
 
         AssertRunsInside(created);
         // '--seed' put pip into the uv-created environment, so the Pip command works on it too.
-        Assert.Contains("pip", Unwrap(Terminal.Run(created.Pip("--version"))).StandardOutput);
+        Assert.Contains("pip", Value(Terminal.Run(created.Pip("--version"))).StandardOutput);
     }
 
     [Fact]
