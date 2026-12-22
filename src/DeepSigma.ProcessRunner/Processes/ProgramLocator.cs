@@ -1,4 +1,4 @@
-﻿using DeepSigma.Core.Monads;
+using DeepSigma.Core.Monads;
 using System.Collections.Concurrent;
 
 namespace DeepSigma.ProcessRunner.Processes;
@@ -7,11 +7,13 @@ namespace DeepSigma.ProcessRunner.Processes;
 /// Resolves an executable name to its full path by walking PATH directly.
 /// No subprocess, no encoding issues, and it correctly rejects Windows Store alias stubs
 /// that 'where.exe' reports as valid. 
-/// Uses a cache to avoid repeated PATH scans for the same program. Call ClearCache() if something gets installed mid-session.
+/// Programs that are found are cached, so repeated lookups are cheap. Programs that are not found
+/// are searched for again on the next call, so a tool installed mid-session is picked up.
+/// Call ClearCache() if a tool is moved or uninstalled mid-session.
 /// </summary>
 public static class ProgramLocator
 {
-    private static readonly ConcurrentDictionary<string, string?> Cache =
+    private static readonly ConcurrentDictionary<string, string> Cache =
         new(System.OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     /// <summary>
@@ -19,7 +21,12 @@ public static class ProgramLocator
     /// </summary>
     public static ResultMonad<string> Locate(string program)
     {
-        var resolved = Cache.GetOrAdd(program, static p => Search(p).FirstOrDefault());
+        // Only hits are cached: caching a miss would hide a tool installed after the first lookup.
+        if (!Cache.TryGetValue(program, out var resolved))
+        {
+            resolved = Search(program).FirstOrDefault();
+            if (resolved is not null) Cache[program] = resolved;
+        }
 
         return resolved is not null
             ? new SuccessResult<string>(resolved)
@@ -45,7 +52,7 @@ public static class ProgramLocator
         candidates.FirstOrDefault(Exists);
 
     /// <summary>
-    /// The cache assumes PATH is stable. Call this if something gets installed mid-session.
+    /// Forgets every cached location. Call this if a tool is moved or uninstalled mid-session.
     /// </summary>
     public static void ClearCache() => Cache.Clear();
 

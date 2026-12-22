@@ -1,5 +1,6 @@
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Exceptions;
+using DeepSigma.ProcessRunner.Processes;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
@@ -22,6 +23,11 @@ public sealed class SystemProcessRunner : IProcessRunner
     {
         ArgumentNullException.ThrowIfNull(command);
         ct.ThrowIfCancellationRequested();
+
+        // Check the tool first: for batch shims (npm, yarn) cmd.exe always starts, so a missing
+        // tool would otherwise only show up as an exit code and a message buried in stderr.
+        if (command.Tool is { IsInstalled: false } tool)
+            return new ErrorResult(new ToolNotFoundException(tool));
 
         var clock = Stopwatch.StartNew();
         Process process;

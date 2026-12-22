@@ -1,3 +1,6 @@
+using DeepSigma.ProcessRunner;
+using DeepSigma.ProcessRunner.Exceptions;
+using static DeepSigma.TestSupport.TestResults;
 using Xunit;
 
 namespace DeepSigma.PythonRunner.Test;
@@ -29,7 +32,7 @@ public class PythonCommandTest
         Assert.Equal(["run", "s.py", "--flag"], Uv.RunScript("s.py", "--flag").Arguments);
         Assert.Equal(["sync", "--frozen"], Uv.Sync("--frozen").Arguments);
         Assert.Equal(["pip", "install", "requests"], Uv.PipInstall("requests").Arguments);
-        Assert.Equal(["tool", "run", "ruff", "check"], Uv.Tool("ruff", "check").Arguments);
+        Assert.Equal(["tool", "run", "ruff", "check"], Uv.RunTool("ruff", "check").Arguments);
     }
 
     [Fact]
@@ -43,5 +46,27 @@ public class PythonCommandTest
         Assert.Equal(["-c", "print(1)"], venv.Inline("print(1)").Arguments);
         Assert.Equal(["-m", "pip", "install", "x"], venv.Pip("install", "x").Arguments);
         Assert.Equal(Path.GetFullPath(".venv"), venv.Uv("pip", "list").Environment["VIRTUAL_ENV"]);
+    }
+
+    [Fact]
+    public void Commands_DeclareTheToolTheyRun()
+    {
+        Assert.Equal(Python.Interpreter, Python.Inline("1").Tool!.Executable);
+        Assert.Same(Uv.Tool, Uv.Sync().Tool);
+
+        var venv = Python.VirtualEnv(".venv");
+        Assert.Equal(venv.Interpreter, venv.Script("s.py").Tool!.Executable);
+        Assert.Same(Uv.Tool, venv.Uv("pip", "list").Tool);
+    }
+
+    [Fact]
+    public void Run_InMissingVirtualEnv_ExplainsHowToCreateIt()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"ds-missing-venv-{Guid.NewGuid():N}");
+
+        var exception = ErrorOf(Terminal.Run(Python.VirtualEnv(path).Inline("print(1)")));
+
+        var notFound = Assert.IsType<ToolNotFoundException>(exception);
+        Assert.Contains($"python -m venv \"{path}\"", notFound.Message);
     }
 }

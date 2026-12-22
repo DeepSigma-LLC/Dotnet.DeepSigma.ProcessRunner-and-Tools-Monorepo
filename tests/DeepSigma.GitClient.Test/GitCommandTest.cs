@@ -15,4 +15,14 @@ public class GitCommandTest
         Assert.Equal("git", command.FileName);
         Assert.Equal(["--no-pager", "log", "-1"], command.Arguments);
     }
+
+    [Fact]
+    public void Git_Run_DeclaresGitTool()
+    {
+        var command = Git.Run("status");
+
+        Assert.Same(Git.Tool, command.Tool);
+        Assert.Equal("git", command.Tool!.Executable);
+        Assert.Contains("git-scm.com", Git.Tool.InstallHint);
+    }
 }

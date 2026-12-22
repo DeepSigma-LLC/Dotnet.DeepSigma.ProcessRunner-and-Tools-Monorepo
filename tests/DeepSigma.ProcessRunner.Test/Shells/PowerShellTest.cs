@@ -16,4 +16,13 @@ public class PowerShellTest
         Assert.Contains(command.FileName, new[] { "pwsh", "powershell" });
         Assert.Equal(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "Get-Date"], command.Arguments);
     }
+
+    [Fact]
+    public void PowerShell_DeclaresTheExecutableItRuns()
+    {
+        var command = PowerShell.Run("Get-Date");
+
+        Assert.Equal(command.FileName, command.Tool!.Executable);
+        Assert.Equal("PowerShell", command.Tool.Name);
+    }
 }

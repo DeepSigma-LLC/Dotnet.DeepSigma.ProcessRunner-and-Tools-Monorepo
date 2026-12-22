@@ -10,6 +10,13 @@ namespace DeepSigma.DotnetRunner;
 /// </summary>
 public static class Dotnet
 {
+    /// <summary>The dotnet CLI (part of the .NET SDK), with install instructions used when it is missing.</summary>
+    public static ToolInfo Tool { get; } = new(".NET SDK", "dotnet")
+    {
+        MacOSInstall = "brew install --cask dotnet-sdk",
+        Website = "https://dotnet.microsoft.com/download",
+    };
+
     private static readonly ImmutableDictionary<string, string?> RequiredEnvironment =
         ImmutableDictionary<string, string?>.Empty
             .Add("DOTNET_NOLOGO", "1")                 // no first-run banner mixed into stdout
@@ -22,9 +29,10 @@ public static class Dotnet
     /// <param name="args">Arguments to pass to dotnet.</param>
     public static TerminalCommand Run(params string[] args) => new()
     {
-        FileName = "dotnet",
+        FileName = Tool.Executable,
         Arguments = [.. args],
         Environment = RequiredEnvironment,
+        Tool = Tool,
     };
 
     /// <summary>

@@ -57,4 +57,17 @@ public class DotnetCommandTest
         Assert.Equal("Console.WriteLine(1);", command.StandardInput);
         Assert.Equal("1", command.Environment["DOTNET_NOLOGO"]);
     }
+
+    [Fact]
+    public void Dotnet_AllCommandsDeclareTheDotnetTool()
+    {
+        TerminalCommand[] commands =
+        [
+            Dotnet.Run("--info"), Dotnet.Build("s.cs"), DotnetScript.Run("s.cs"),
+            DotnetScript.RunSource("1"), DotnetScript.CleanArtifacts(),
+        ];
+
+        Assert.All(commands, c => Assert.Same(Dotnet.Tool, c.Tool));
+        Assert.True(Dotnet.Tool.IsInstalled);
+    }
 }

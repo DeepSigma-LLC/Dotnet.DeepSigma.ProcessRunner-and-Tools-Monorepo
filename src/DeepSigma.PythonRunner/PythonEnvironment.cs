@@ -16,24 +16,32 @@ public sealed class PythonEnvironment(string venvPath)
         OperatingSystem.IsWindows() ? @"Scripts\python.exe" : "bin/python");
 
     /// <summary>
+    /// The venv's interpreter, with instructions for creating the venv when it does not exist.
+    /// </summary>
+    public ToolInfo Tool => new("Python virtual environment", Interpreter)
+    {
+        Install = $"python -m venv \"{Path}\"",
+    };
+
+    /// <summary>
     /// Run a Python script within the virtual environment with the specified arguments.
     /// </summary>
     /// <param name="path">The path to the Python script.</param>
     /// <param name="args">Arguments to pass to the script.</param>
-    public TerminalCommand Script(string path, params string[] args) => Python.Command(Interpreter, [path, .. args]);
+    public TerminalCommand Script(string path, params string[] args) => Python.Command(Tool, [path, .. args]);
 
     /// <summary>
     /// Run inline Python code within the virtual environment.
     /// </summary>
     /// <param name="code">The Python code to execute.</param>
-    public TerminalCommand Inline(string code) => Python.Command(Interpreter, ["-c", code]);
+    public TerminalCommand Inline(string code) => Python.Command(Tool, ["-c", code]);
 
     /// <summary>
     /// Run a Python module within the virtual environment with the specified arguments.
     /// </summary>
     /// <param name="module">The name of the Python module to run.</param>
     /// <param name="args">Arguments to pass to the module.</param>
-    public TerminalCommand Module(string module, params string[] args) => Python.Command(Interpreter, ["-m", module, .. args]);
+    public TerminalCommand Module(string module, params string[] args) => Python.Command(Tool, ["-m", module, .. args]);
 
     /// <summary>
     /// Run the pip package manager within the virtual environment with the specified arguments.

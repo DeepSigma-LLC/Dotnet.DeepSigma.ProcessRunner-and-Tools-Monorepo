@@ -8,12 +8,19 @@ namespace DeepSigma.NodeRunner;
 /// </summary>
 public static class Yarn
 {
+    /// <summary>The yarn executable, with install instructions used when it is missing.</summary>
+    public static ToolInfo Tool { get; } = new("Yarn", "yarn")
+    {
+        Install = "npm install --global yarn",
+        Website = "https://yarnpkg.com/getting-started/install",
+    };
+
     /// <summary>
     /// Runs yarn with the specified arguments.
     /// </summary>
     /// <param name="args">Arguments to pass to yarn.</param>
     /// <returns>A <see cref="TerminalCommand"/> that runs yarn.</returns>
-    public static TerminalCommand Run(params string[] args) => Node.PackageManager("yarn", args);
+    public static TerminalCommand Run(params string[] args) => Node.PackageManager(Tool, args);
 
     /// <summary>
     /// Installs the project's dependencies ('yarn install').

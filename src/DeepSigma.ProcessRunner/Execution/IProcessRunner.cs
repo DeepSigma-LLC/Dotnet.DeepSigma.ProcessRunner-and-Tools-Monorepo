@@ -20,7 +20,8 @@ public interface IProcessRunner
     /// <param name="ct">Cancels the run and kills the process tree. Cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>
     /// Success with the <see cref="ProcessResult"/> when the exit code is a success code. Otherwise an error holding
-    /// <see cref="ProcessFailedException"/> (bad exit code, output attached), <see cref="TimeoutException"/>
+    /// <see cref="ProcessFailedException"/> (bad exit code, output attached), <see cref="TimeoutException"/>,
+    /// <see cref="ToolNotFoundException"/> (the command's <see cref="TerminalCommand.Tool"/> is missing; includes install instructions)
     /// or <see cref="ProcessStartException"/>.
     /// </returns>
     Task<ResultMonad<ProcessResult>> RunAsync(

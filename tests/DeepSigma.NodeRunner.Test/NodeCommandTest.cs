@@ -67,4 +67,14 @@ public class NodeCommandTest
         Assert.Contains("run", line);
         Assert.Contains("--watch", line);
     }
+
+    [Fact]
+    public void Commands_DeclareTheToolTheyRun()
+    {
+        Assert.Same(Node.Tool, Node.Inline("1").Tool);
+        Assert.Same(Npm.Tool, Npm.Install().Tool);
+        Assert.Same(Yarn.Tool, Yarn.Install().Tool);
+        Assert.Equal("npm", Npm.Tool.Executable);
+        Assert.Contains("npm install --global yarn", Yarn.Tool.InstallHint);
+    }
 }

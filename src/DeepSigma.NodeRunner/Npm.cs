@@ -8,12 +8,15 @@ namespace DeepSigma.NodeRunner;
 /// </summary>
 public static class Npm
 {
+    /// <summary>The npm executable (installed with Node.js), with install instructions used when it is missing.</summary>
+    public static ToolInfo Tool { get; } = Node.Tool with { Name = "npm (part of Node.js)", Executable = "npm" };
+
     /// <summary>
     /// Runs npm with the specified arguments.
     /// </summary>
     /// <param name="args">Arguments to pass to npm.</param>
     /// <returns>A <see cref="TerminalCommand"/> that runs npm.</returns>
-    public static TerminalCommand Run(params string[] args) => Node.PackageManager("npm", args);
+    public static TerminalCommand Run(params string[] args) => Node.PackageManager(Tool, args);
 
     /// <summary>
     /// Installs the project's dependencies, or the given packages ('npm install').

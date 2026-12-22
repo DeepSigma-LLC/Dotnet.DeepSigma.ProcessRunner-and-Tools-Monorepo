@@ -10,13 +10,23 @@ namespace DeepSigma.PythonRunner;
 /// </summary>
 public static class Uv
 {
+    /// <summary>The uv executable, with install instructions used when it is missing.</summary>
+    public static ToolInfo Tool { get; } = new("uv", "uv")
+    {
+        WindowsInstall = "winget install --id astral-sh.uv -e",
+        MacOSInstall = "brew install uv",
+        LinuxInstall = "curl -LsSf https://astral.sh/uv/install.sh | sh",
+        Website = "https://docs.astral.sh/uv/getting-started/installation/",
+    };
+
     /// <summary>
     /// Runs uv with the specified arguments.
     /// </summary>
     /// <param name="args">Arguments to pass to uv.</param>
     public static TerminalCommand Run(params string[] args) => new()
     {
-        FileName = "uv",
+        FileName = Tool.Executable,
+        Tool = Tool,
         Arguments = [.. args],
         // 'uv run' starts Python, which needs these on a pipe just like Python's own factory.
         Environment = Python.RequiredEnvironment,
@@ -47,5 +57,5 @@ public static class Uv
     /// </summary>
     /// <param name="tool">The tool to run, e.g. "ruff".</param>
     /// <param name="args">Arguments to pass to the tool.</param>
-    public static TerminalCommand Tool(string tool, params string[] args) => Run(["tool", "run", tool, .. args]);
+    public static TerminalCommand RunTool(string tool, params string[] args) => Run(["tool", "run", tool, .. args]);
 }

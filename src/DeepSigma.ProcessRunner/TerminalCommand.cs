@@ -54,6 +54,14 @@ public sealed record TerminalCommand
     public Encoding Encoding { get; init; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     /// <summary>
+    /// The external tool this command needs, if any. When set, the runner checks that
+    /// <see cref="ToolInfo.Executable"/> exists before starting anything, and fails with
+    /// <see cref="Exceptions.ToolNotFoundException"/> (including install instructions) when it does not.
+    /// Tool packages set this for you.
+    /// </summary>
+    public ToolInfo? Tool { get; init; }
+
+    /// <summary>
     /// Windows only: when set, passed to CreateProcess as the command line verbatim and
     /// <see cref="Arguments"/> is informational only. cmd.exe does not use the C runtime's
     /// quoting rules, so the <c>\"</c> escaping ArgumentList produces would break it.
@@ -99,6 +107,13 @@ public sealed record TerminalCommand
     /// </summary>
     public TerminalCommand WithSuccessExitCodes(params int[] exitCodes) =>
         this with { SuccessExitCodes = [.. exitCodes] };
+
+    /// <summary>
+    /// Sets the external tool this command needs, so a missing tool fails with install instructions. Returns a new instance.
+    /// </summary>
+    /// <param name="tool">The tool, or null to skip the check.</param>
+    public TerminalCommand WithTool(ToolInfo? tool) =>
+        this with { Tool = tool };
 
     /// <summary>
     /// Creates a command for any executable, for tools that have no factory class.

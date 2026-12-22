@@ -24,6 +24,16 @@ public static class Python
     /// </summary>
     public static string Interpreter => ProgramLocator.FirstAvailable(Candidates) ?? Candidates[0];
 
+    /// <summary>
+    /// The Python interpreter (<see cref="Interpreter"/>), with install instructions used when it is missing.
+    /// </summary>
+    public static ToolInfo Tool => new("Python", Interpreter)
+    {
+        MacOSInstall = "brew install python",
+        LinuxInstall = "sudo apt install python3 (or your distribution's package manager)",
+        Website = "https://www.python.org/downloads/",
+    };
+
     // Shared with Uv, since 'uv run' starts Python too.
     internal static readonly ImmutableDictionary<string, string?> RequiredEnvironment =
         ImmutableDictionary<string, string?>.Empty
@@ -31,8 +41,8 @@ public static class Python
             .Add("PYTHONIOENCODING", "utf-8"); // otherwise Windows emits cp1252 and mangles non-ASCII
 
     // Shared with PythonEnvironment.
-    internal static TerminalCommand Command(string exe, IEnumerable<string> args) =>
-        new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnvironment };
+    internal static TerminalCommand Command(ToolInfo interpreter, IEnumerable<string> args) =>
+        new() { FileName = interpreter.Executable, Arguments = [.. args], Environment = RequiredEnvironment, Tool = interpreter };
 
     /// <summary>
     /// Run a Python script with the specified arguments.
@@ -40,14 +50,14 @@ public static class Python
     /// <param name="path">The path to the Python script.</param>
     /// <param name="args">Arguments to pass to the script.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the script execution.</returns>
-    public static TerminalCommand Script(string path, params string[] args) => Command(Interpreter, [path, .. args]);
+    public static TerminalCommand Script(string path, params string[] args) => Command(Tool, [path, .. args]);
 
     /// <summary>
     /// Run inline Python code.
     /// </summary>
     /// <param name="code">The Python code to execute.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the inline code execution.</returns>
-    public static TerminalCommand Inline(string code) => Command(Interpreter, ["-c", code]);
+    public static TerminalCommand Inline(string code) => Command(Tool, ["-c", code]);
 
     /// <summary>
     /// Run a Python module with the specified arguments.
@@ -55,7 +65,7 @@ public static class Python
     /// <param name="module">The name of the Python module to run.</param>
     /// <param name="args">Arguments to pass to the module.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the module execution.</returns>
-    public static TerminalCommand Module(string module, params string[] args) => Command(Interpreter, ["-m", module, .. args]);
+    public static TerminalCommand Module(string module, params string[] args) => Command(Tool, ["-m", module, .. args]);
 
     /// <summary>
     /// Run the pip package manager with the specified arguments.
