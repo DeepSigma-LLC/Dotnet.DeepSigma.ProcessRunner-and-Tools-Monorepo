@@ -1,30 +1,41 @@
+using System.Collections.Immutable;
 
 namespace DeepSigma.ProcessRunner.TerminalFactory;
 
 /// <summary>
-/// Dotnet CLI commands. The .NET SDK is not a shell, so you can run it directly without going through cmd.exe or sh.
+/// .NET CLI commands. The SDK is not a shell, so it runs directly without cmd.exe or sh.
+/// Every 'dotnet' command in this library is built here, so they all share the same environment.
+/// For single-file apps ("dotnet run app.cs"), see <see cref="DotnetScript"/>.
 /// </summary>
 public static class Dotnet
 {
-    /// <summary>
-    /// Runs a dotnet command with the specified arguments.
-    /// </summary>
-    /// <param name="args"></param>
-    /// <returns></returns>
-    public static TerminalCommand Run(params string[] args) =>
-        new() { FileName = "dotnet", Arguments = [.. args] }; // build/test progress goes to stderr; success is judged by exit code
+    private static readonly ImmutableDictionary<string, string?> RequiredEnvironment =
+        ImmutableDictionary<string, string?>.Empty
+            .Add("DOTNET_NOLOGO", "1")                 // no first-run banner mixed into stdout
+            .Add("DOTNET_CLI_TELEMETRY_OPTOUT", "1");  // no telemetry notice either
 
     /// <summary>
-    /// Builds a .NET project. This is a convenience method that wraps the 'dotnet build' command with the specified project path and the '--nologo' option to suppress the logo output.
+    /// Runs the dotnet CLI with the specified arguments. Build and restore progress goes to
+    /// stderr even on success; success is judged by exit code alone.
     /// </summary>
-    /// <param name="project"></param>
-    /// <returns></returns>
-    public static TerminalCommand Build(string project) => Run("build", project, "--nologo");
+    /// <param name="args">Arguments to pass to dotnet.</param>
+    public static TerminalCommand Run(params string[] args) => new()
+    {
+        FileName = "dotnet",
+        Arguments = [.. args],
+        Environment = RequiredEnvironment,
+    };
 
     /// <summary>
-    /// Tests a .NET project. This is a convenience method that wraps the 'dotnet test' command with the specified project path and the '--nologo' option to suppress the logo output.
+    /// Builds a project, solution, or single-file app ('dotnet build'). A path ending in .cs
+    /// builds that file as a file-based app.
     /// </summary>
-    /// <param name="project"></param>
-    /// <returns></returns>
-    public static TerminalCommand Test(string project) => Run("test", project, "--nologo");
+    /// <param name="path">The project, solution, or .cs file to build.</param>
+    public static TerminalCommand Build(string path) => Run("build", path, "--nologo");
+
+    /// <summary>
+    /// Runs the tests in a project or solution ('dotnet test').
+    /// </summary>
+    /// <param name="path">The project or solution to test.</param>
+    public static TerminalCommand Test(string path) => Run("test", path, "--nologo");
 }

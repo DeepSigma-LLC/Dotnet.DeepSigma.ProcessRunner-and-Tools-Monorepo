@@ -24,9 +24,21 @@ public class FactoryCommandTest
     }
 
     [Fact]
-    public void DotnetScript_Build_PassesPathWithoutFileFlag()
+    public void Dotnet_AllCommandsShareTheSameEnvironment()
     {
-        Assert.Equal(["build", "s.cs"], DotnetScript.Build("s.cs").Arguments);
+        TerminalCommand[] commands =
+        [
+            Dotnet.Run("--info"), Dotnet.Build("s.cs"), Dotnet.Test("t.csproj"),
+            DotnetScript.Run("s.cs"), DotnetScript.RunCached("s.cs"), DotnetScript.RunSource("1"),
+            DotnetScript.ConvertToProject("s.cs"), DotnetScript.CleanArtifacts(),
+        ];
+
+        Assert.All(commands, c =>
+        {
+            Assert.Equal("dotnet", c.FileName);
+            Assert.Equal("1", c.Environment["DOTNET_NOLOGO"]);
+            Assert.Equal("1", c.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"]);
+        });
     }
 
     [Fact]
@@ -76,12 +88,17 @@ public class FactoryCommandTest
     }
 
     [Fact]
-    public void Python_UV_RunsUvExecutableDirectly()
+    public void Uv_RunsUvExecutableDirectlyWithPythonEnvironment()
     {
-        var command = Python.UV("pip", "list");
+        var command = Uv.Run("pip", "list");
 
         Assert.Equal("uv", command.FileName);
         Assert.Equal(["pip", "list"], command.Arguments);
+        Assert.Equal("1", command.Environment["PYTHONUNBUFFERED"]);
+        Assert.Equal(["run", "s.py", "--flag"], Uv.RunScript("s.py", "--flag").Arguments);
+        Assert.Equal(["sync", "--frozen"], Uv.Sync("--frozen").Arguments);
+        Assert.Equal(["pip", "install", "requests"], Uv.PipInstall("requests").Arguments);
+        Assert.Equal(["tool", "run", "ruff", "check"], Uv.Tool("ruff", "check").Arguments);
     }
 
     [Fact]
@@ -94,7 +111,7 @@ public class FactoryCommandTest
         Assert.Equal(expected, venv.Inline("print(1)").FileName);
         Assert.Equal(["-c", "print(1)"], venv.Inline("print(1)").Arguments);
         Assert.Equal(["-m", "pip", "install", "x"], venv.Pip("install", "x").Arguments);
-        Assert.Equal(Path.GetFullPath(".venv"), venv.UV("pip", "list").Environment["VIRTUAL_ENV"]);
+        Assert.Equal(Path.GetFullPath(".venv"), venv.Uv("pip", "list").Environment["VIRTUAL_ENV"]);
     }
 
     [Fact]

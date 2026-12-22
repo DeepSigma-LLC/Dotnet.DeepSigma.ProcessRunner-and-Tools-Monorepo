@@ -21,13 +21,14 @@ public static class Python
     /// </summary>
     public static string Interpreter => ProgramLocator.FirstAvailable(Candidates) ?? Candidates[0];
 
-    private static readonly ImmutableDictionary<string, string?> RequiredEnv =
+    // Shared with Uv, since 'uv run' starts Python too.
+    internal static readonly ImmutableDictionary<string, string?> RequiredEnvironment =
         ImmutableDictionary<string, string?>.Empty
             .Add("PYTHONUNBUFFERED", "1")     // stdout is block-buffered on a pipe; without this you get nothing until exit
             .Add("PYTHONIOENCODING", "utf-8"); // otherwise Windows emits cp1252 and mangles non-ASCII
 
     private static TerminalCommand Base(string exe, IEnumerable<string> args) =>
-        new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnv };
+        new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnvironment };
 
     /// <summary>
     /// Run a Python script with the specified arguments.
@@ -58,14 +59,6 @@ public static class Python
     /// <param name="args">Arguments to pass to pip.</param>
     /// <returns>A <see cref="TerminalCommand"/> representing the pip execution.</returns>
     public static TerminalCommand Pip(params string[] args) => Module("pip", args);
-
-    /// <summary>
-    /// Run the uv package manager. uv is a standalone executable, not a Python module,
-    /// so this runs 'uv' directly rather than 'python -m uv'.
-    /// </summary>
-    /// <param name="args">Arguments to pass to uv.</param>
-    /// <returns>A <see cref="TerminalCommand"/> representing the uv execution.</returns>
-    public static TerminalCommand UV(params string[] args) => Base("uv", args);
 
     /// <summary>
     /// Creates a Python virtual environment wrapper.
@@ -120,6 +113,6 @@ public static class Python
         /// so 'uv pip install ...' installs into this venv.
         /// </summary>
         /// <param name="args">Arguments to pass to uv.</param>
-        public TerminalCommand UV(params string[] args) => Python.UV(args).WithEnvironment("VIRTUAL_ENV", Path);
+        public TerminalCommand Uv(params string[] args) => TerminalFactory.Uv.Run(args).WithEnvironment("VIRTUAL_ENV", Path);
     }
 }

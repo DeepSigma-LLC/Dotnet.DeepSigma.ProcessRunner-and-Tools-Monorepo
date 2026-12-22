@@ -1,29 +1,14 @@
-using System.Collections.Immutable;
-
 namespace DeepSigma.ProcessRunner.TerminalFactory;
 
-
 /// <summary>
-/// .NET 10 file-based apps ("dotnet run app.cs"). Single .cs file, no .csproj,
-/// NuGet via #:package directives.
+/// .NET 10+ file-based apps ("dotnet run app.cs"): a single .cs file, no .csproj,
+/// NuGet packages via #:package directives. Commands are built on <see cref="Dotnet.Run"/>;
+/// to compile one without running it, use <see cref="Dotnet.Build"/> with the .cs path.
+/// The first run restores and compiles, which can take 10-30s or more; the default
+/// 5-minute <see cref="TerminalCommand.Timeout"/> allows for that.
 /// </summary>
 public static class DotnetScript
 {
-    private static readonly ImmutableDictionary<string, string?> RequiredEnv =
-        ImmutableDictionary<string, string?>.Empty
-            .Add("DOTNET_NOLOGO", "1")
-            .Add("DOTNET_CLI_TELEMETRY_OPTOUT", "1");
-
-    // First run = NuGet restore + compile. Can easily take 10-30s; longer with packages.
-    private static readonly TimeSpan ColdStartTimeout = TimeSpan.FromMinutes(5);
-
-    private static TerminalCommand Dotnet(IEnumerable<string> args, TimeSpan? timeout = null) => new()
-    {
-        FileName = "dotnet",
-        Arguments = [.. args],
-        Environment = RequiredEnv,
-        Timeout = timeout ?? ColdStartTimeout,
-    };
 
     /// <summary>
     /// Runs a .cs file as a file-based app.
@@ -49,7 +34,7 @@ public static class DotnetScript
             args.AddRange(scriptArgs);
         }
 
-        return Dotnet(args);
+        return Dotnet.Run([.. args]);
     }
 
     /// <summary>
@@ -77,16 +62,7 @@ public static class DotnetScript
     /// <param name="sourceCode">The C# source code to be executed.</param>
     /// <returns>A TerminalCommand configured to run the specified source code.</returns>   
     public static TerminalCommand RunSource(string sourceCode) =>
-        Dotnet(["run", "-"]) with { StandardInput = sourceCode };
-
-    /// <summary>
-    /// Compiles a file-based app without running it. 'dotnet build' has no '--file' option;
-    /// a path ending in .cs is what makes it build the file instead of a project.
-    /// </summary>
-    /// <param name="scriptPath">The path to the script file to be built.</param>
-    /// <returns>A TerminalCommand configured to build the specified script.</returns>
-    public static TerminalCommand Build(string scriptPath) =>
-        Dotnet(["build", scriptPath]);
+        Dotnet.Run("run", "-") with { StandardInput = sourceCode };
 
     /// <summary>
     /// Converts a file-based script into a .NET project. This is useful for scenarios where you want to transition from a single-file script to a more structured project format, allowing for better organization and management of dependencies.
@@ -94,7 +70,7 @@ public static class DotnetScript
     /// <param name="scriptPath">The path to the script file to be converted.</param>
     /// <returns>A TerminalCommand configured to convert the specified script into a .NET project.</returns>
     public static TerminalCommand ConvertToProject(string scriptPath) =>
-        Dotnet(["project", "convert", scriptPath]);
+        Dotnet.Run("project", "convert", scriptPath);
 
     /// <summary>
     /// Removes the cached build output that file-based apps leave in the temp directory
@@ -108,7 +84,6 @@ public static class DotnetScript
     {
         List<string> args = ["clean", "file-based-apps", "--days", unusedForDays.ToString(System.Globalization.CultureInfo.InvariantCulture)];
         if (dryRun) args.Add("--dry-run");
-        return Dotnet(args);
+        return Dotnet.Run([.. args]);
     }
-
 }
