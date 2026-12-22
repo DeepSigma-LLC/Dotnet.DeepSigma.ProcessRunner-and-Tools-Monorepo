@@ -112,8 +112,11 @@ public sealed class SystemProcessRunner : IProcessRunner
             StandardErrorEncoding = command.Encoding,
         };
 
-        foreach (var arg in command.Arguments)
-            psi.ArgumentList.Add(arg); // no quoting to get wrong
+        if (command.VerbatimArguments is { } verbatim && OperatingSystem.IsWindows())
+            psi.Arguments = verbatim;
+        else
+            foreach (var arg in command.Arguments)
+                psi.ArgumentList.Add(arg); // no quoting to get wrong
 
         foreach (var (key, value) in command.Environment)
         {

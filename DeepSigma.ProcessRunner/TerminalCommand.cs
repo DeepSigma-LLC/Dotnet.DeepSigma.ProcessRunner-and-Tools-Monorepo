@@ -53,6 +53,14 @@ public sealed record TerminalCommand
     /// </summary>
     public Encoding Encoding { get; init; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
+    /// <summary>
+    /// Windows only: when set, passed to CreateProcess as the command line verbatim and
+    /// <see cref="Arguments"/> is informational only. cmd.exe does not use the C runtime's
+    /// quoting rules, so the <c>\"</c> escaping ArgumentList produces would break it.
+    /// Set only by factories that build cmd.exe command lines.
+    /// </summary>
+    internal string? VerbatimArguments { get; init; }
+
     // -- fluent options; keep tool knowledge separate from call-site preferences --
 
     /// <summary>
@@ -104,28 +112,48 @@ public sealed record TerminalCommand
     /// </summary>
     public static TerminalCommand Raw(string fileName, params string[] arguments)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
         // Guard the two mistakes that are guaranteed to happen otherwise.
-        if (IsShellBinary(fileName) && !arguments.Any(a => a is "/c" or "/k" or "-c" or "-Command"))
+        if (IsShellWithNothingToRun(fileName, arguments))
         {
             throw new ArgumentException(
-                $"'{fileName}' is a shell and will sit at an interactive prompt without /c (cmd) " +
-                $"or -Command (PowerShell). Use Shell.Run(...) or PowerShell.Run(...) instead.",
+                $"'{fileName}' was given nothing to run. Pass /c (cmd), -c or a script file (sh/bash), " +
+                $"or -Command/-File (PowerShell), or use Shell.Run(...) / PowerShell.Run(...) instead.",
                 nameof(arguments));
         }
 
-        if (System.OperatingSystem.IsWindows() && fileName.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase))
+        if (System.OperatingSystem.IsWindows() && IsBatchFile(fileName))
         {
             throw new ArgumentException(
-                $"'{fileName}' is a batch shim; CreateProcess cannot execute it directly. " +
-                $"Route it through Shell.Run(...).",
+                $"'{fileName}' is a batch file; CreateProcess cannot execute it directly. " +
+                $"Use Shell.RunBatch(...) instead.",
                 nameof(fileName));
         }
 
         return new TerminalCommand { FileName = fileName, Arguments = [.. arguments] };
     }
 
-    private static bool IsShellBinary(string f) =>
-        Path.GetFileNameWithoutExtension(f).ToLowerInvariant() is "cmd" or "powershell" or "pwsh" or "sh" or "bash";
+    private static bool IsBatchFile(string fileName) =>
+        Path.GetExtension(fileName).ToLowerInvariant() is ".cmd" or ".bat";
+
+    private static bool IsShellWithNothingToRun(string fileName, string[] arguments)
+    {
+        static bool Is(string arg, params string[] names) =>
+            names.Any(n => string.Equals(arg, n, StringComparison.OrdinalIgnoreCase));
+
+        return Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant() switch
+        {
+            // cmd only runs something with /c or /k; anything else opens a prompt.
+            "cmd" => !arguments.Any(a => Is(a, "/c", "/k")),
+            // sh/bash run a command with -c, or a script file given as a positional argument.
+            "sh" or "bash" => !arguments.Any(a => Is(a, "-c") || !a.StartsWith('-')),
+            // PowerShell treats a positional argument as -Command (5.1) or -File (7+).
+            "powershell" or "pwsh" => !arguments.Any(a =>
+                Is(a, "-c", "-Command", "-f", "-File", "-e", "-ec", "-EncodedCommand") || !a.StartsWith('-')),
+            _ => false,
+        };
+    }
 
     /// <summary>
     /// Loggable, and assertable in a unit test without ever spawning a process.

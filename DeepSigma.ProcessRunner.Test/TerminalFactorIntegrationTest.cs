@@ -133,6 +133,74 @@ public class TerminalFactorIntegrationTest
     }
 
     [Fact]
+    public void Shell_Run_PassesQuotesThroughToTheShell()
+    {
+        var result = Unwrap(Terminal.Run(Shell.Run("echo \"a  b\"")));
+
+        Assert.Equal("\"a  b\"", result.StandardOutput.Trim());
+    }
+
+    public static TheoryData<string> HostileArguments =>
+    [
+        "plain", "two words", "", "x & echo INJECTED", "a|b", "<in>out", "100%", "%PATH%", "!bang!",
+        "^caret", "(paren)", "semi;colon", "comma,", "quote\"inside", "\"wrapped\"", @"back\slash\", @"trail\\",
+        "star*?", "tab\there", "naïve ✓",
+    ];
+
+    [Theory]
+    [MemberData(nameof(HostileArguments))]
+    public void Shell_RunBatch_DeliversEachArgumentLiterally(string argument)
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Batch files are Windows-only.");
+        Assert.SkipUnless(Terminal.Exists("node"), "node prints the argv the batch shim received.");
+
+        string dir = Path.Combine(Path.GetTempPath(), $"ds shim {Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string shim = Path.Combine(dir, "argv.cmd");
+            File.WriteAllText(shim,
+                "@node -e \"process.stdout.write(JSON.stringify(process.argv.slice(1)))\" %*\r\n");
+
+            var result = Unwrap(Terminal.Run(Shell.RunBatch(shim, "first", argument, "last")));
+
+            string[]? argv = System.Text.Json.JsonSerializer.Deserialize<string[]>(result.StandardOutput);
+            Assert.Equal(["first", argument, "last"], argv ?? []);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Node_Npm_RunsThroughShim()
+    {
+        Assert.SkipUnless(Terminal.Exists("npm"), "npm is not installed.");
+
+        var result = Unwrap(Terminal.Run(Node.Npm("--version")));
+
+        Assert.Matches(@"^\d+\.\d+\.\d+", result.StandardOutput.Trim());
+    }
+
+    [Fact]
+    public async Task TerminalSession_WaitForAsync_OnlyMatchesNewOutput()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = TerminalSession.Start();
+
+        await session.SendRawAsync("echo tick-mark", ct: ct);
+        await session.WaitForAsync("tick-mark", TimeSpan.FromSeconds(10), ct: ct);
+
+        // The first tick was consumed, so the same wait must not return immediately.
+        await Assert.ThrowsAsync<TimeoutException>(
+            () => session.WaitForAsync("tick-mark", TimeSpan.FromMilliseconds(300), ct: ct));
+
+        await session.SendRawAsync("echo tick-mark", ct: ct);
+        await session.WaitForAsync("tick-mark", TimeSpan.FromSeconds(10), ct: ct);
+    }
+
+    [Fact]
     public void Terminal_Exists_ReportsPresentAndMissingPrograms()
     {
         Assert.True(Terminal.Exists("dotnet"));

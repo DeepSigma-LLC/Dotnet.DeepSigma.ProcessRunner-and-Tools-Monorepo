@@ -28,11 +28,9 @@ public static class Node
     /// <returns>A <see cref="TerminalCommand"/> representing the yarn execution.</returns>
     public static TerminalCommand Yarn(params string[] args) => Shim("yarn", args);
 
-    private static TerminalCommand Shim(string tool, string[] args)
-    {
-        var line = $"{tool} {string.Join(' ', args.Select(Quote))}";
-        return Shell.Run(line);
-    }
-
-    private static string Quote(string a) => a.Contains(' ') ? $"\"{a}\"" : a;
+    // On Windows npm/yarn are .cmd batch shims, which CreateProcess cannot start, so they go
+    // through cmd.exe with every argument escaped. Elsewhere they are ordinary executables.
+    private static TerminalCommand Shim(string tool, string[] args) => OperatingSystem.IsWindows()
+        ? Shell.RunBatch(tool, args)
+        : new TerminalCommand { FileName = tool, Arguments = [.. args] };
 }

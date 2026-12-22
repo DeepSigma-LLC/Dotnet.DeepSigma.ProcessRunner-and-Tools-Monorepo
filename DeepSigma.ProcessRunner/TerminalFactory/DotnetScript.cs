@@ -80,12 +80,13 @@ public static class DotnetScript
         Dotnet(["run", "-"]) with { StandardInput = sourceCode };
 
     /// <summary>
-    /// Builds a .NET project from a specified script file. This is useful for scenarios where you want to compile the script into an executable or library without running it immediately.
+    /// Compiles a file-based app without running it. 'dotnet build' has no '--file' option;
+    /// a path ending in .cs is what makes it build the file instead of a project.
     /// </summary>
     /// <param name="scriptPath">The path to the script file to be built.</param>
     /// <returns>A TerminalCommand configured to build the specified script.</returns>
     public static TerminalCommand Build(string scriptPath) =>
-        Dotnet(["build", "--file", scriptPath]);
+        Dotnet(["build", scriptPath]);
 
     /// <summary>
     /// Converts a file-based script into a .NET project. This is useful for scenarios where you want to transition from a single-file script to a more structured project format, allowing for better organization and management of dependencies.
@@ -96,11 +97,18 @@ public static class DotnetScript
         Dotnet(["project", "convert", scriptPath]);
 
     /// <summary>
-    /// Cleans up the local NuGet cache of artifacts that haven't been used for a specified number of days. This helps free up disk space by removing old and unused packages.
+    /// Removes the cached build output that file-based apps leave in the temp directory
+    /// ('dotnet clean file-based-apps'). Without the 'file-based-apps' subcommand, 'dotnet clean'
+    /// would clean whatever project is in the working directory instead.
     /// </summary>
-    /// <param name="unusedForDays">The number of days an artifact must be unused to be considered for cleanup.</param>
-    /// <returns>A TerminalCommand configured to clean up the specified artifacts.</returns>
-    public static TerminalCommand CleanArtifacts(int unusedForDays = 30) =>
-        Dotnet(["clean", "--days", unusedForDays.ToString()]);
+    /// <param name="unusedForDays">Only remove artifact folders unused for at least this many days.</param>
+    /// <param name="dryRun">Report what would be removed without deleting anything.</param>
+    /// <returns>A TerminalCommand configured to clean up file-based app artifacts.</returns>
+    public static TerminalCommand CleanArtifacts(int unusedForDays = 30, bool dryRun = false)
+    {
+        List<string> args = ["clean", "file-based-apps", "--days", unusedForDays.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+        if (dryRun) args.Add("--dry-run");
+        return Dotnet(args);
+    }
 
 }

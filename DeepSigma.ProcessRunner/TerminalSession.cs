@@ -30,6 +30,10 @@ public sealed class TerminalSession : IAsyncDisposable
     // Carry-over so a prompt token split across two reads still gets stripped.
     private string _stdoutCarry = string.Empty;
 
+    // WaitForAsync only matches text that arrived after its previous match.
+    private int _stdoutWaitFrom;
+    private int _stderrWaitFrom;
+
     private TaskCompletionSource<bool>? _pendingMarker;
     private string? _pendingMarkerText;
 
@@ -86,7 +90,7 @@ public sealed class TerminalSession : IAsyncDisposable
 
         var psi = new ProcessStartInfo
         {
-            FileName = isWindows ? "cmd.exe" : "/bin/bash",
+            FileName = isWindows ? "cmd.exe" : "/bin/sh", // sh exists everywhere; bash is absent on Alpine
 
             // Windows: /q suppresses command echo, /k keeps the shell alive,
             //          and we set the prompt to a token we can strip out reliably.
@@ -144,6 +148,7 @@ public sealed class TerminalSession : IAsyncDisposable
             {
                 _rawStdout.Clear();
                 _rawStderr.Clear();
+                _stdoutWaitFrom = _stderrWaitFrom = 0;
                 _pendingMarkerText = marker;
                 _pendingMarker = completed;
             }
@@ -202,25 +207,56 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <summary>
     /// Waits until the given text appears in the stream. Needed for REPL prompts,
     /// which have no trailing newline and so never trip a line-based reader.
-    /// Note: Python's REPL writes its ">>> " prompt to STDERR, not stdout.
+    /// Only output that arrived after the previous successful wait (or the last
+    /// <see cref="ExecuteAsync"/>) is searched, so waiting for the same prompt twice
+    /// waits for a new one. Note: Python's REPL writes its ">>> " prompt to STDERR, not stdout.
     /// </summary>
+    /// <exception cref="TimeoutException">The text did not appear within <paramref name="timeout"/>.</exception>
     public async Task WaitForAsync(string needle, TimeSpan timeout, bool inStandardError = false, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrEmpty(needle);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout);
 
-        while (!cts.IsCancellationRequested)
+        try
         {
-            lock (_gate)
+            while (true)
             {
-                var buf = inStandardError ? _rawStderr : _rawStdout;
-                if (buf.ToString().Contains(needle, StringComparison.Ordinal))
-                    return;
+                lock (_gate)
+                {
+                    if (TryConsume(inStandardError, needle))
+                        return;
+                }
+                await Task.Delay(20, cts.Token).ConfigureAwait(false);
             }
-            await Task.Delay(20, cts.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Timed out waiting for '{needle}'.");
+        }
+    }
 
-        throw new TimeoutException($"Timed out waiting for '{needle}'.");
+    // Caller holds _gate.
+    private bool TryConsume(bool inStandardError, string needle)
+    {
+        var buf = inStandardError ? _rawStderr : _rawStdout;
+        int from = inStandardError ? _stderrWaitFrom : _stdoutWaitFrom;
+        int idx = buf.ToString(from, buf.Length - from).IndexOf(needle, StringComparison.Ordinal);
+        if (idx < 0) return false;
+
+        int consumedTo = from + idx + needle.Length;
+        if (inStandardError) _stderrWaitFrom = consumedTo;
+        else _stdoutWaitFrom = consumedTo;
+
+        // In REPL use nothing else clears the buffers, so drop what has been consumed,
+        // unless a command is in flight and will read the whole buffer.
+        if (_pendingMarker is null)
+        {
+            buf.Remove(0, consumedTo);
+            if (inStandardError) _stderrWaitFrom = 0;
+            else _stdoutWaitFrom = 0;
+        }
+        return true;
     }
 
     private async Task PumpAsync(StreamReader reader, bool isError)
@@ -253,6 +289,7 @@ public sealed class TerminalSession : IAsyncDisposable
             }
             else
             {
+                int before = _rawStdout.Length;
                 _rawStdout.Append(chunk);
 
                 // Emit everything except a tail that might be a half-received prompt token.
@@ -261,10 +298,12 @@ public sealed class TerminalSession : IAsyncDisposable
                 visible = Strip(pending[..safe]);
                 _stdoutCarry = pending[safe..];
 
-                if (_pendingMarkerText is not null &&
-                    _rawStdout.ToString().Contains(_pendingMarkerText, StringComparison.Ordinal))
+                if (_pendingMarkerText is { } marker)
                 {
-                    _pendingMarker?.TrySetResult(true);
+                    // Scan only the new text plus enough overlap to catch a marker split across chunks.
+                    int from = Math.Max(0, before - (marker.Length - 1));
+                    if (_rawStdout.ToString(from, _rawStdout.Length - from).Contains(marker, StringComparison.Ordinal))
+                        _pendingMarker?.TrySetResult(true);
                 }
             }
         }
