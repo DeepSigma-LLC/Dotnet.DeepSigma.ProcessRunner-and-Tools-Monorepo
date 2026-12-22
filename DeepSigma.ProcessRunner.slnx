@@ -1,4 +1,25 @@
 <Solution>
-  <Project Path="DeepSigma.ProcessRunner/DeepSigma.ProcessRunner.csproj" />
-  <Project Path="DeepSigma.ProcessRunner.Test/DeepSigma.ProcessRunner.Test.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+    <File Path="src/Directory.Build.props" />
+    <File Path="tests/Directory.Build.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/DeepSigma.ProcessRunner/DeepSigma.ProcessRunner.csproj" />
+    <Project Path="src/DeepSigma.DotnetRunner/DeepSigma.DotnetRunner.csproj" />
+    <Project Path="src/DeepSigma.GitClient/DeepSigma.GitClient.csproj" />
+    <Project Path="src/DeepSigma.NodeRunner/DeepSigma.NodeRunner.csproj" />
+    <Project Path="src/DeepSigma.PythonRunner/DeepSigma.PythonRunner.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DeepSigma.ProcessRunner.Test/DeepSigma.ProcessRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.DotnetRunner.Test/DeepSigma.DotnetRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.GitClient.Test/DeepSigma.GitClient.Test.csproj" />
+    <Project Path="tests/DeepSigma.NodeRunner.Test/DeepSigma.NodeRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.PythonRunner.Test/DeepSigma.PythonRunner.Test.csproj" />
+  </Folder>
 </Solution>

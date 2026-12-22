@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Description>A dotnet package for handling local process &amp; CLI interaction.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DeepSigma.Core" />
+  </ItemGroup>
+
+</Project>

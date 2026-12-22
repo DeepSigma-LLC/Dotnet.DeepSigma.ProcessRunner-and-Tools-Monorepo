@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <Description>Run Node.js scripts, npm and yarn from .NET, built on DeepSigma.ProcessRunner.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.ProcessRunner\DeepSigma.ProcessRunner.csproj" />
+  </ItemGroup>
+
+</Project>

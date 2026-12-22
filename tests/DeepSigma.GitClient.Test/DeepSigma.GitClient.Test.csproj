@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.GitClient\DeepSigma.GitClient.csproj" />
+  </ItemGroup>
+
+</Project>

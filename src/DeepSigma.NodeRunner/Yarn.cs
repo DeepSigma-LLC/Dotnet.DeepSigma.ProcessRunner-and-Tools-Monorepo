@@ -1,0 +1,38 @@
+using DeepSigma.ProcessRunner;
+
+namespace DeepSigma.NodeRunner;
+
+/// <summary>
+/// The yarn package manager. On Windows yarn is a batch-file shim; arguments are escaped
+/// so characters like &amp;, | and % reach yarn literally.
+/// </summary>
+public static class Yarn
+{
+    /// <summary>
+    /// Runs yarn with the specified arguments.
+    /// </summary>
+    /// <param name="args">Arguments to pass to yarn.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that runs yarn.</returns>
+    public static TerminalCommand Run(params string[] args) => Node.PackageManager("yarn", args);
+
+    /// <summary>
+    /// Installs the project's dependencies ('yarn install').
+    /// </summary>
+    /// <returns>A <see cref="TerminalCommand"/> that runs the install.</returns>
+    public static TerminalCommand Install() => Run("install");
+
+    /// <summary>
+    /// Adds packages to the project ('yarn add').
+    /// </summary>
+    /// <param name="packages">Packages to add, e.g. "left-pad@1.3.0".</param>
+    /// <returns>A <see cref="TerminalCommand"/> that adds the packages.</returns>
+    public static TerminalCommand Add(params string[] packages) => Run(["add", .. packages]);
+
+    /// <summary>
+    /// Runs a script from package.json ('yarn run'). Arguments are passed to the script.
+    /// </summary>
+    /// <param name="script">The script name, e.g. "build".</param>
+    /// <param name="args">Arguments to pass to the script.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that runs the script.</returns>
+    public static TerminalCommand RunScript(string script, params string[] args) => Run(["run", script, .. args]);
+}
