@@ -11,6 +11,8 @@ namespace DeepSigma.DotnetRunner;
 /// </summary>
 public static class DotnetScript
 {
+    /// <summary>The dotnet CLI these commands run; the same as <see cref="Dotnet.Tool"/>.</summary>
+    public static ToolInfo Tool => Dotnet.Tool;
 
     /// <summary>
     /// Runs a .cs file as a file-based app.
