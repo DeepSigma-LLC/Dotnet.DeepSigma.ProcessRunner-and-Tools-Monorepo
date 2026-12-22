@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeepSigma.ProcessRunner\DeepSigma.ProcessRunner.csproj" />
+    <InternalsVisibleTo Include="DeepSigma.PythonRunner.Test" />
   </ItemGroup>
 
 </Project>

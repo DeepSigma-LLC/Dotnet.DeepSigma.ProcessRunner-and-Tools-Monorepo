@@ -80,4 +80,57 @@ public class GitCommandTest
         Assert.Equal(TerminalCommand.DefaultTimeout, Git.Status().Timeout);
         Assert.Equal(TerminalCommand.DefaultTimeout, Git.Log(1).Timeout);
     }
+
+    [Fact]
+    public void Init_PassesTheBranchAndDirectory()
+    {
+        Assert.Equal(["--no-pager", "init", "--quiet"], Git.Init().Arguments);
+        Assert.Equal(["--no-pager", "init", "--quiet", "--initial-branch=main", "--", "-odd dir"], Git.Init("-odd dir", "main").Arguments);
+    }
+
+    [Fact]
+    public void Add_TreatsEveryPathAsAPath_AndNeedsAtLeastOne()
+    {
+        Assert.Equal(["--no-pager", "add", "--", "-file.txt", "dir with spaces"], Git.Add("-file.txt", "dir with spaces").Arguments);
+        Assert.Equal(["--no-pager", "add", "--all"], Git.AddAll().Arguments);
+        Assert.Throws<ArgumentException>(() => Git.Add());
+    }
+
+    [Fact]
+    public void Commit_PassesTheMessageAsOneArgument()
+    {
+        Assert.Equal(["--no-pager", "commit", "--quiet", "--message=subject\n\nbody \"quoted\""], Git.Commit("subject\n\nbody \"quoted\"").Arguments);
+        Assert.Equal(["--no-pager", "commit", "--quiet", "--allow-empty", "--message=m"], Git.Commit("m", allowEmpty: true).Arguments);
+        Assert.Throws<ArgumentException>(() => Git.Commit(" "));
+    }
+
+    [Theory]
+    [InlineData(GitPullMode.FastForwardOnly, new[] { "--ff-only" })]
+    [InlineData(GitPullMode.Merge, new[] { "--no-rebase", "--no-edit" })]
+    [InlineData(GitPullMode.Rebase, new[] { "--rebase" })]
+    public void Pull_PassesTheModeAndNeverOpensAnEditor(GitPullMode mode, string[] modeArgs)
+    {
+        var command = Git.Pull(mode, "origin", "main");
+
+        Assert.Equal(["--no-pager", "pull", "--progress", .. modeArgs, "origin", "main"], command.Arguments);
+        Assert.Equal(TerminalCommand.LongRunningTimeout, command.Timeout);
+    }
+
+    [Fact]
+    public void Push_PassesUpstreamRemoteAndBranch()
+    {
+        Assert.Equal(["--no-pager", "push", "--progress"], Git.Push().Arguments);
+        Assert.Equal(["--no-pager", "push", "--progress", "--set-upstream", "origin", "feature/x"],
+            Git.Push("origin", "feature/x", setUpstream: true).Arguments);
+        Assert.Equal(TerminalCommand.LongRunningTimeout, Git.Push().Timeout);
+    }
+
+    [Fact]
+    public void PullAndPush_RefuseValuesGitWouldReadAsOptions_AndABranchWithoutARemote()
+    {
+        Assert.Throws<ArgumentException>(() => Git.Push("--receive-pack=evil"));
+        Assert.Throws<ArgumentException>(() => Git.Pull(remote: "origin", branch: "-x"));
+        Assert.Throws<ArgumentException>(() => Git.Push(branch: "main"));
+        Assert.Throws<ArgumentException>(() => Git.Init(initialBranch: "--bare"));
+    }
 }

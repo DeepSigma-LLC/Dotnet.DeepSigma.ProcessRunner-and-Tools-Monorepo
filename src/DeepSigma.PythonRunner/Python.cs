@@ -1,5 +1,6 @@
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
+using DeepSigma.ProcessRunner.Execution;
 using DeepSigma.ProcessRunner.Processes;
 using System.Collections.Immutable;
 
@@ -85,4 +86,20 @@ public static class Python
     /// </remarks>
     /// <param name="venvPath">The path to the virtual environment folder.</param>
     public static PythonEnvironment VirtualEnv(string venvPath) => new(venvPath);
+
+    /// <summary>
+    /// Every Python interpreter installed on this machine, with its version and location: the default
+    /// (<see cref="Interpreter"/>) first, then newest first. Looks on PATH for python, python3 and python3.N
+    /// and, on Windows, asks the py launcher, which also knows installs that are not on PATH. Each candidate
+    /// is run once to read its real version and path, so one install reachable under several names is listed once.
+    /// </summary>
+    /// <remarks>
+    /// Virtual environments are not included unless one is on PATH. Interpreters that fail to run are skipped,
+    /// so this never returns an error: with no Python installed the list is empty.
+    /// </remarks>
+    /// <param name="runner">Runs the interpreters. Defaults to <see cref="SystemProcessRunner.Instance"/>.</param>
+    /// <param name="ct">Cancels the search. Cancellation throws <see cref="OperationCanceledException"/>.</param>
+    /// <returns>The installed interpreters; empty if there are none.</returns>
+    public static Task<IReadOnlyList<PythonInstallation>> GetInstallationsAsync(IProcessRunner? runner = null, CancellationToken ct = default) =>
+        PythonInstallationFinder.FindAsync(runner ?? SystemProcessRunner.Instance, ct);
 }

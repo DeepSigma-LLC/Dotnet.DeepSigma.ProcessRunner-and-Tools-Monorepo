@@ -24,6 +24,19 @@ Terminal.Run(Python.Pip("install", "requests"));
 
 Output arrives as it is printed (`PYTHONUNBUFFERED` is set), and non-ASCII text survives on Windows (`PYTHONIOENCODING=utf-8`).
 
+## Installed versions
+
+```csharp
+foreach (var install in await Python.GetInstallationsAsync())
+    Console.WriteLine($"{install.Version} {install.Path}{(install.IsDefault ? " (default)" : "")}");
+// 3.14.0 C:\Users\me\AppData\Local\Programs\Python\Python314\python.exe (default)
+// 3.13.5 C:\Users\me\AppData\Local\Programs\Python\Python313\python.exe
+```
+
+Lists every interpreter on PATH (`python`, `python3`, `python3.N`) and, on Windows, every one the `py` launcher knows, including installs not on PATH. Each is run once to read its exact version and real path, so an install reachable under several names appears once. The default (the one `Python.Script` and the other commands use) comes first, then newest first. Interpreters that fail to run are skipped; with no Python installed the list is empty. Virtual environments are not included.
+
+To run a specific install, use its path: `TerminalCommand.Raw(install.Path, "script.py")`.
+
 ## Virtual environments
 
 ```csharp

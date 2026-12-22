@@ -211,6 +211,153 @@ public class GitRepositoryIntegrationTest
             $"Expected exit code 128 (is the temp directory inside a git repository?): {result}");
     }
 
+    /// <summary>Sets a local identity and turns off signing, so commits work whatever the global git config says.</summary>
+    private static void UseTestIdentity(GitRepository repo)
+    {
+        foreach (var (key, value) in new[] { ("user.name", "Test Author"), ("user.email", "author@example.invalid"), ("commit.gpgsign", "false") })
+            Value(Terminal.Run(Git.Run("config", key, value).In(repo.Path)));
+    }
+
+    /// <summary>A bare repository to push to, and two clones of it with a test identity.</summary>
+    private static async Task<(TempRepo Root, GitRepository First, GitRepository Second)> RemoteWithTwoClones()
+    {
+        var root = TempRepo.WithCommits("initial");
+        string remote = root.Child("remote.git");
+        root.Run("clone", "--quiet", "--bare", "--", root.Path, remote);
+
+        var first = Value(await GitRepository.CloneAsync(remote, root.Child("first"), ct: Ct));
+        var second = Value(await GitRepository.CloneAsync(remote, root.Child("second"), ct: Ct));
+        UseTestIdentity(first);
+        UseTestIdentity(second);
+        return (root, first, second);
+    }
+
+    private static async Task<GitCommit> CommitFile(GitRepository repo, string file, string contents, string message)
+    {
+        await File.WriteAllTextAsync(Path.Combine(repo.Path, file), contents, Ct);
+        Value(await repo.AddAsync(file, Ct));
+        return Value(await repo.CommitAsync(message, ct: Ct));
+    }
+
+    [Fact]
+    public async Task Init_CreatesTheDirectoryAndRepositoryWithTheInitialBranch()
+    {
+        using var dir = new TempRepo(init: false);
+
+        var repo = Value(await GitRepository.InitAsync(dir.Child("new repo"), initialBranch: "trunk", ct: Ct));
+
+        Assert.Equal(dir.Child("new repo"), repo.Path);
+        Assert.Equal("trunk", Value(await repo.StatusAsync(Ct)).Branch.Name);
+    }
+
+    [Fact]
+    public async Task AddAndCommit_ReturnTheNewCommitWithTheMessageKeptExactly()
+    {
+        using var dir = new TempRepo(init: false);
+        var repo = Value(await GitRepository.InitAsync(dir.Child("repo"), "main", ct: Ct));
+        UseTestIdentity(repo);
+        dir.Write(Path.Combine("repo", "-leading dash.txt"), "a\n");
+        dir.Write(Path.Combine("repo", "not staged.txt"), "b\n");
+
+        Value(await repo.AddAsync("-leading dash.txt", Ct));
+        var commit = Value(await repo.CommitAsync("Subject \"quoted\"\n\nBody line one.\nBody line two.", ct: Ct));
+
+        var status = Value(await repo.StatusAsync(Ct));
+        Assert.Equal("Subject \"quoted\"", commit.Subject);
+        Assert.Equal("Body line one.\nBody line two.", commit.Body);
+        Assert.Equal(status.Branch.Commit, commit.Hash);
+        Assert.Equal([new GitFileChange("not staged.txt", GitChangeKind.Unmodified, GitChangeKind.Untracked)], status.Changes);
+    }
+
+    [Fact]
+    public async Task AddAll_StagesNewModifiedAndDeletedFiles()
+    {
+        using var dir = new TempRepo(init: false);
+        var repo = Value(await GitRepository.InitAsync(dir.Child("repo"), "main", ct: Ct));
+        UseTestIdentity(repo);
+        await CommitFile(repo, "keep.txt", "1\n", "first");
+        await CommitFile(repo, "delete me.txt", "1\n", "second");
+        Directory.CreateDirectory(Path.Combine(repo.Path, "sub"));
+
+        File.WriteAllText(Path.Combine(repo.Path, "keep.txt"), "2\n");
+        File.Delete(Path.Combine(repo.Path, "delete me.txt"));
+        File.WriteAllText(Path.Combine(repo.Path, "sub", "new.txt"), "n\n");
+        Value(await repo.AddAllAsync(Ct));
+
+        Assert.Equal(
+        [
+            new GitFileChange("delete me.txt", GitChangeKind.Deleted, GitChangeKind.Unmodified),
+            new GitFileChange("keep.txt", GitChangeKind.Modified, GitChangeKind.Unmodified),
+            new GitFileChange("sub/new.txt", GitChangeKind.Added, GitChangeKind.Unmodified),
+        ], Value(await repo.StatusAsync(Ct)).Changes.OrderBy(c => c.Path, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Commit_WithNothingStaged_FailsUnlessEmptyCommitsAreAllowed()
+    {
+        using var dir = new TempRepo(init: false);
+        var repo = Value(await GitRepository.InitAsync(dir.Child("repo"), "main", ct: Ct));
+        UseTestIdentity(repo);
+        await CommitFile(repo, "a.txt", "a\n", "first");
+
+        var nothing = await repo.CommitAsync("nothing staged", ct: Ct);
+        var empty = Value(await repo.CommitAsync("empty on purpose", allowEmpty: true, ct: Ct));
+
+        Assert.True(nothing is ErrorResult { Exception: ProcessFailedException { ExitCode: 1 } }, $"{nothing}");
+        Assert.Equal("empty on purpose", empty.Subject);
+    }
+
+    [Fact]
+    public async Task PushThenPull_MovesCommitsBetweenClones()
+    {
+        var (root, first, second) = await RemoteWithTwoClones();
+        using var cleanup = root;
+        List<string> progress = [];
+
+        var pushed = await CommitFile(first, "shared.txt", "from first\n", "from first");
+        Value(await first.PushAsync(onOutput: line => progress.Add(line.Text), ct: Ct));
+        Value(await second.PullAsync(ct: Ct));
+
+        Assert.Equal(pushed.Hash, Value(await second.LogAsync(1, Ct))[0].Hash);
+        Assert.Equal("from first", File.ReadAllText(Path.Combine(second.Path, "shared.txt")).TrimEnd()); // core.autocrlf may add \r
+        Assert.NotEmpty(progress);
+    }
+
+    [Fact]
+    public async Task DivergedBranches_PushIsRejected_FastForwardPullFails_RebasePullSucceeds()
+    {
+        var (root, first, second) = await RemoteWithTwoClones();
+        using var cleanup = root;
+        await CommitFile(first, "a.txt", "a\n", "on first");
+        Value(await first.PushAsync(ct: Ct));
+        var local = await CommitFile(second, "b.txt", "b\n", "on second");
+
+        var rejected = await second.PushAsync(ct: Ct);
+        var fastForward = await second.PullAsync(ct: Ct);
+        Value(await second.PullAsync(GitPullMode.Rebase, ct: Ct));
+        Value(await second.PushAsync(ct: Ct));
+
+        Assert.True(rejected is ErrorResult { Exception: ProcessFailedException }, $"{rejected}");
+        Assert.True(fastForward is ErrorResult { Exception: ProcessFailedException }, $"{fastForward}");
+        var log = Value(await second.LogAsync(ct: Ct));
+        Assert.Equal(["on second", "on first", "initial"], log.Select(c => c.Subject));
+        Assert.NotEqual(local.Hash, log[0].Hash); // rebased, so a new commit
+    }
+
+    [Fact]
+    public async Task PushAsync_ToANewBranchWithSetUpstream_TracksIt()
+    {
+        var (root, first, _) = await RemoteWithTwoClones();
+        using var cleanup = root;
+        Value(await Terminal.RunAsync(Git.Run("switch", "--quiet", "-c", "feature/x").In(first.Path), ct: Ct));
+        await CommitFile(first, "f.txt", "f\n", "feature");
+
+        Value(await first.PushAsync("origin", "feature/x", setUpstream: true, ct: Ct));
+
+        var branch = Value(await first.StatusAsync(Ct)).Branch;
+        Assert.Equal(("origin/feature/x", 0, 0), (branch.Upstream, branch.Ahead, branch.Behind));
+    }
+
     [Fact]
     public async Task Status_ForMissingDirectory_SaysTheDirectoryIsMissing()
     {

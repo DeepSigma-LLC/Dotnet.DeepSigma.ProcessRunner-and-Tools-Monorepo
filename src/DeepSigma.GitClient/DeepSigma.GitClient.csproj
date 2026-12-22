@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <Version>1.0.0</Version>
-    <Description>Run git from .NET with typed results: repository status (branch, upstream, changed files) and commit history, built on DeepSigma.ProcessRunner.</Description>
+    <Description>Run git from .NET with typed results: repository status (branch, upstream, changed files), commit history, init, add, commit, pull, push and clone, built on DeepSigma.ProcessRunner.</Description>
   </PropertyGroup>
 
   <ItemGroup>

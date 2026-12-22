@@ -104,4 +104,120 @@ public static class Git
     /// <returns>A <see cref="TerminalCommand"/> that checks for a commit.</returns>
     public static TerminalCommand HasCommits() =>
         Run("rev-parse", "--verify", "--quiet", "HEAD").WithSuccessExitCodes(0, 1);
+
+    /// <summary>
+    /// Creates a repository ('git init'), or reinitializes an existing one, which is harmless.
+    /// </summary>
+    /// <param name="directory">Where to create it; created if missing. Null uses the working directory.</param>
+    /// <param name="initialBranch">The name of the first branch. Null uses git's configured default.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that creates the repository.</returns>
+    public static TerminalCommand Init(string? directory = null, string? initialBranch = null)
+    {
+        List<string> args = ["init", "--quiet"];
+        if (initialBranch is not null)
+            args.Add($"--initial-branch={NotAnOption(initialBranch, nameof(initialBranch))}");
+        if (directory is not null)
+            args.AddRange(["--", directory]);
+        return Run([.. args]);
+    }
+
+    /// <summary>
+    /// Stages files ('git add'). Paths are relative to the working directory and may be directories or
+    /// git pathspecs (e.g. "*.cs"). A path starting with '-' is treated as a path, never an option.
+    /// </summary>
+    /// <param name="paths">The files or directories to stage. At least one.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that stages the files.</returns>
+    public static TerminalCommand Add(params IEnumerable<string> paths)
+    {
+        string[] list = [.. paths];
+        if (list.Length == 0)
+            throw new ArgumentException("Specify at least one path to add.", nameof(paths));
+        return Run(["add", "--", .. list]);
+    }
+
+    /// <summary>
+    /// Stages every change in the whole working tree, including new and deleted files ('git add --all'),
+    /// whatever the working directory is inside the repository.
+    /// </summary>
+    /// <returns>A <see cref="TerminalCommand"/> that stages everything.</returns>
+    public static TerminalCommand AddAll() => Run("add", "--all");
+
+    /// <summary>
+    /// Commits the staged changes ('git commit'). The message is used exactly as given, including
+    /// line breaks; git never opens an editor. Fails (exit code 1) when nothing is staged, unless
+    /// <paramref name="allowEmpty"/> is true, and (exit code 128) when no user name and email are configured.
+    /// </summary>
+    /// <param name="message">The commit message: a subject line, optionally followed by a blank line and a body.</param>
+    /// <param name="allowEmpty">Commit even when nothing is staged.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that creates the commit.</returns>
+    public static TerminalCommand Commit(string message, bool allowEmpty = false)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        return allowEmpty
+            ? Run("commit", "--quiet", "--allow-empty", $"--message={message}")
+            : Run("commit", "--quiet", $"--message={message}");
+    }
+
+    /// <summary>
+    /// Fetches and integrates the upstream branch ('git pull'). Never opens an editor. Times out after
+    /// <see cref="TerminalCommand.LongRunningTimeout"/>; change it with <see cref="TerminalCommand.WithTimeout"/>.
+    /// Needs stored credentials for private remotes, like <see cref="Clone"/>.
+    /// </summary>
+    /// <param name="mode">How to integrate the remote changes. The default only fast-forwards, so it never
+    /// creates a merge commit or a conflict; it fails (exit code 128) when the branches have diverged.</param>
+    /// <param name="remote">The remote to pull from, e.g. "origin". Null uses the branch's upstream.</param>
+    /// <param name="branch">The remote branch to pull. Requires <paramref name="remote"/>.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that pulls.</returns>
+    public static TerminalCommand Pull(GitPullMode mode = GitPullMode.FastForwardOnly, string? remote = null, string? branch = null)
+    {
+        List<string> args = ["pull", "--progress"];
+        args.AddRange(mode switch
+        {
+            GitPullMode.FastForwardOnly => ["--ff-only"],
+            GitPullMode.Merge => ["--no-rebase", "--no-edit"],
+            GitPullMode.Rebase => ["--rebase"],
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
+        });
+        args.AddRange(RemoteAndBranch(remote, branch));
+        return Run([.. args]).WithTimeout(TerminalCommand.LongRunningTimeout);
+    }
+
+    /// <summary>
+    /// Pushes commits to a remote ('git push'). Never force-pushes: a push the remote rejects because it
+    /// has commits you don't fails (exit code 1). Times out after <see cref="TerminalCommand.LongRunningTimeout"/>;
+    /// change it with <see cref="TerminalCommand.WithTimeout"/>. Needs stored credentials, like <see cref="Clone"/>.
+    /// </summary>
+    /// <param name="remote">The remote to push to, e.g. "origin". Null uses the branch's upstream.</param>
+    /// <param name="branch">The branch to push. Requires <paramref name="remote"/>. Null pushes the current branch.</param>
+    /// <param name="setUpstream">Make the pushed branch the current branch's upstream, so later pulls and pushes
+    /// need no arguments. Use it for the first push of a new branch.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that pushes.</returns>
+    public static TerminalCommand Push(string? remote = null, string? branch = null, bool setUpstream = false)
+    {
+        List<string> args = ["push", "--progress"];
+        if (setUpstream)
+            args.Add("--set-upstream");
+        args.AddRange(RemoteAndBranch(remote, branch));
+        return Run([.. args]).WithTimeout(TerminalCommand.LongRunningTimeout);
+    }
+
+    // pull and push take remote and branch as positional arguments, where a value starting with '-'
+    // would be read as an option. Refuse those rather than rely on every git version honouring '--'.
+    private static IEnumerable<string> RemoteAndBranch(string? remote, string? branch)
+    {
+        if (branch is not null && remote is null)
+            throw new ArgumentException("A branch needs a remote too, e.g. remote: \"origin\".", nameof(branch));
+        if (remote is not null)
+            yield return NotAnOption(remote, nameof(remote));
+        if (branch is not null)
+            yield return NotAnOption(branch, nameof(branch));
+    }
+
+    private static string NotAnOption(string value, string parameter)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value, parameter);
+        if (value.StartsWith('-'))
+            throw new ArgumentException($"'{value}' starts with '-', so git would read it as an option.", parameter);
+        return value;
+    }
 }
