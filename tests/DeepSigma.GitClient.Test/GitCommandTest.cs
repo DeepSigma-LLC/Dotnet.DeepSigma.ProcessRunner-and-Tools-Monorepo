@@ -25,4 +25,50 @@ public class GitCommandTest
         Assert.Equal("git", command.Tool!.Executable);
         Assert.Contains("git-scm.com", Git.Tool.InstallHint);
     }
+
+    [Fact]
+    public void Git_Run_DisablesPromptsAndOptionalLocks()
+    {
+        var command = Git.Run("fetch");
+
+        Assert.Equal("0", command.Environment["GIT_TERMINAL_PROMPT"]);
+        Assert.Equal("0", command.Environment["GIT_OPTIONAL_LOCKS"]);
+    }
+
+    [Fact]
+    public void Clone_ReportsProgressAndAllowsLongRuns()
+    {
+        var command = Git.Clone("https://example.invalid/repo.git");
+
+        Assert.Equal(["--no-pager", "clone", "--progress", "--", "https://example.invalid/repo.git"], command.Arguments);
+        Assert.Equal(Git.CloneTimeout, command.Timeout);
+        Assert.Same(Git.Tool, command.Tool);
+    }
+
+    [Fact]
+    public void Clone_WithOptions_PassesBranchDepthAndDirectory()
+    {
+        var command = Git.Clone("https://example.invalid/repo.git", "target dir", branch: "dev", depth: 1);
+
+        Assert.Equal(
+            ["--no-pager", "clone", "--progress", "--branch", "dev", "--depth=1", "--", "https://example.invalid/repo.git", "target dir"],
+            command.Arguments);
+    }
+
+    [Fact]
+    public void Clone_TreatsARepositoryStartingWithDashAsARepositoryNotAnOption()
+    {
+        var args = Git.Clone("--upload-pack=touch /tmp/pwned").Arguments;
+
+        Assert.True(args.IndexOf("--") < args.IndexOf("--upload-pack=touch /tmp/pwned"));
+    }
+
+    [Fact]
+    public void StatusLogAndHasCommits_BuildMachineReadableCommands()
+    {
+        Assert.Equal(["--no-pager", "status", "--porcelain=v2", "--branch", "-z"], Git.Status().Arguments);
+        Assert.Equal(["--no-pager", "log", "-z", "--max-count=5", $"--format={Git.LogFormat}"], Git.Log(5).Arguments);
+        Assert.Equal(["--no-pager", "rev-parse", "--verify", "--quiet", "HEAD"], Git.HasCommits().Arguments);
+        Assert.Equal([0, 1], Git.HasCommits().SuccessExitCodes);
+    }
 }
