@@ -1,4 +1,6 @@
+using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
+using DeepSigma.ProcessRunner.Execution;
 
 namespace DeepSigma.PythonRunner;
 
@@ -22,6 +24,79 @@ public sealed class PythonEnvironment(string venvPath)
     {
         Install = $"python -m venv \"{Path}\"",
     };
+
+    /// <summary>True when the venv's interpreter exists, i.e. the environment has been created.</summary>
+    public bool Exists => Tool.IsInstalled;
+
+    /// <summary>
+    /// Creates a virtual environment (or reuses an existing one) and installs requirements into it.
+    /// </summary>
+    /// <remarks>
+    /// <para>With uv (see <see cref="VirtualEnvOptions.Installer"/>), the environment is created with
+    /// 'uv venv --seed', so pip is included and <see cref="Pip"/> works on it, and packages are installed
+    /// with 'uv pip install'. Otherwise it uses 'python -m venv' and the environment's own pip.</para>
+    /// <para>If the environment already exists it is not recreated, but the requirements and packages are
+    /// still installed: pip and uv skip anything already satisfied, so calling this again keeps the
+    /// environment in sync with the requirements file.</para>
+    /// </remarks>
+    /// <param name="path">Where the virtual environment lives, e.g. ".venv".</param>
+    /// <param name="options">What to install and how. Null creates an empty environment with <see cref="PythonInstaller.Auto"/>.</param>
+    /// <param name="onOutput">Optional callback for the output of each step as it arrives.</param>
+    /// <param name="runner">Runs the commands. Defaults to <see cref="SystemProcessRunner.Instance"/>; pass a fake in tests.</param>
+    /// <param name="ct">Cancels the current step and stops it. Cancellation throws <see cref="OperationCanceledException"/>.</param>
+    /// <returns>The ready environment, or the first error: a missing requirements file
+    /// (<see cref="FileNotFoundException"/>), a missing Python or uv install (<see cref="ProcessRunner.Exceptions.ToolNotFoundException"/>),
+    /// or a failed step such as an unresolvable requirement (<see cref="ProcessRunner.Exceptions.ProcessFailedException"/>,
+    /// with the tool's output attached).</returns>
+    public static async Task<ResultMonad<PythonEnvironment>> CreateAsync(
+        string path,
+        VirtualEnvOptions? options = null,
+        Action<OutputLine>? onOutput = null,
+        IProcessRunner? runner = null,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        options ??= new VirtualEnvOptions();
+        runner ??= SystemProcessRunner.Instance;
+        var environment = new PythonEnvironment(path);
+
+        string? requirements = null;
+        if (options.RequirementsFile is { } file)
+        {
+            requirements = System.IO.Path.GetFullPath(file);
+            if (!File.Exists(requirements))
+                return new ErrorResult(new FileNotFoundException($"The requirements file '{requirements}' does not exist.", requirements));
+        }
+
+        bool useUv = options.Installer switch
+        {
+            PythonInstaller.Uv => true,
+            PythonInstaller.Pip => false,
+            _ => PythonRunner.Uv.Tool.IsInstalled,
+        };
+
+        List<TerminalCommand> steps = [];
+        if (!environment.Exists)
+            steps.Add(useUv
+                ? PythonRunner.Uv.Run("venv", "--seed", environment.Path)
+                : Python.Module("venv", environment.Path));
+        if (requirements is not null)
+            steps.Add(environment.Install(useUv, ["-r", requirements]));
+        if (!options.Packages.IsEmpty)
+            steps.Add(environment.Install(useUv, [.. options.Packages]));
+
+        foreach (var step in steps)
+        {
+            var command = options.Timeout is { } timeout ? step.WithTimeout(timeout) : step;
+            if (await runner.RunAsync(command, onOutput, ct).ConfigureAwait(false) is ErrorResult error)
+                return error;
+        }
+        return new SuccessResult<PythonEnvironment>(environment);
+    }
+
+    private TerminalCommand Install(bool useUv, string[] args) => useUv
+        ? PythonRunner.Uv.PipInstall(args).WithEnvironment("VIRTUAL_ENV", Path)
+        : Pip(["install", .. args]);
 
     /// <summary>
     /// Run a Python script within the virtual environment with the specified arguments.
