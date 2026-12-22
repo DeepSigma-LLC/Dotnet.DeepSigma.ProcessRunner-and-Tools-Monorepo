@@ -61,7 +61,7 @@ public class FactoryCommandTest
     [Fact]
     public void Git_Run_DisablesPager()
     {
-        var command = GitCommand.Run("log", "-1");
+        var command = Git.Run("log", "-1");
 
         Assert.Equal("git", command.FileName);
         Assert.Equal(["--no-pager", "log", "-1"], command.Arguments);

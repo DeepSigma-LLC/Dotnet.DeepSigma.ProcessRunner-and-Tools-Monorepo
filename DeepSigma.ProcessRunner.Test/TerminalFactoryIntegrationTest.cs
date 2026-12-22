@@ -5,7 +5,7 @@ using Xunit;
 
 namespace DeepSigma.ProcessRunner.Test;
 
-public class TerminalFactorIntegrationTest
+public class TerminalFactoryIntegrationTest
 {
     private static ProcessResult Unwrap(ResultMonad<ProcessResult> result) => result switch
     {

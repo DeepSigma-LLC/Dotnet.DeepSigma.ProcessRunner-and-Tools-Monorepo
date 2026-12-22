@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="../DeepSigma.ProcessRunner.Test/DeepSigma.ProcessRunner.Test.csproj" />
-  <Project Path="DeepSigma.ProcessRunner.csproj" />
-</Solution>

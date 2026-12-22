@@ -3,7 +3,7 @@ namespace DeepSigma.ProcessRunner.TerminalFactory;
 /// <summary>
 /// Git commands. Git is not a shell, so you can run it directly without going through cmd.exe or sh.
 /// </summary>
-public static class GitCommand
+public static class Git
 {
     /// <summary>
     /// Runs a Git command with the specified arguments.
