@@ -131,6 +131,11 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <summary>
     /// Sends a command and waits for it to finish. Safe to call concurrently — calls are serialized.
     /// The exit code is the shell's last exit status; -1 if it could not be read.
+    /// <para>
+    /// Cancelling stops waiting, not the command: a shell cannot be interrupted through its input pipe.
+    /// The command keeps running, and the next call waits for it to finish and discards its output,
+    /// so results never mix. To stop a runaway command, dispose the session.
+    /// </para>
     /// </summary>
     public async Task<ProcessResult> ExecuteAsync(string command, CancellationToken ct = default)
     {
@@ -140,6 +145,13 @@ public sealed class TerminalSession : IAsyncDisposable
         await _oneCommandAtATime.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            // A previous call was cancelled while its command was still running. The shell is still
+            // busy with it, so wait for it to finish and discard its output before starting ours.
+            TaskCompletionSource<bool>? abandoned;
+            lock (_gate) abandoned = _pendingMarker;
+            if (abandoned is not null)
+                await abandoned.Task.WaitAsync(ct).ConfigureAwait(false);
+
             var clock = Stopwatch.StartNew();
             var marker = $"__END_{Guid.NewGuid():N}__";
             var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -159,12 +171,11 @@ public sealed class TerminalSession : IAsyncDisposable
                 : $"echo {marker} $?").ConfigureAwait(false);
             await _stdin.FlushAsync(ct).ConfigureAwait(false);
 
-            await using (ct.Register(() => completed.TrySetCanceled(ct)).ConfigureAwait(false))
-            {
-                await completed.Task.ConfigureAwait(false);
-            }
+            // Cancelling stops the wait, not the command. The marker stays pending so the
+            // next call can wait for it; see the top of this method.
+            await completed.Task.WaitAsync(ct).ConfigureAwait(false);
 
-            await Task.Delay(StderrSettleMs, ct).ConfigureAwait(false);
+            await Task.Delay(StderrSettleMs, CancellationToken.None).ConfigureAwait(false);
 
             lock (_gate)
             {

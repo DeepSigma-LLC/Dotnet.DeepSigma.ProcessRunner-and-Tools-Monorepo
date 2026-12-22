@@ -4,62 +4,113 @@ using System.Diagnostics;
 namespace DeepSigma.ProcessRunner;
 
 /// <summary>
-/// A class to manage processes on the local machine.
+/// A snapshot of a running process. Unlike <see cref="Process"/>, it holds no OS handle,
+/// so there is nothing to dispose.
+/// </summary>
+/// <param name="Id">The process id.</param>
+/// <param name="Name">The process name, without ".exe" on Windows.</param>
+public sealed record ProcessInfo(int Id, string Name);
+
+/// <summary>
+/// Lists and stops processes on the local machine.
 /// </summary>
 public static class ProcessManagement
 {
-    /// <summary>
-    /// Get all processes running on the local machine
-    /// </summary>
-    /// <returns></returns>
-    public static Process[] GetAllActiveProcess() => Process.GetProcesses();
+    /// <summary>How long <see cref="KillProcessesByName"/> waits for each process to exit by default.</summary>
+    public static readonly TimeSpan DefaultKillTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Get all active processes by name.
+    /// Lists every process running on the local machine.
     /// </summary>
-    /// <param name="processName">The name of the process.</param>
-    /// <returns>A <see cref="ResultMonad{Process[]}"/> containing the active processes or an error.</returns>
-    public static ResultMonad<Process[]> GetActiveProcessByName(string processName)
+    public static IReadOnlyList<ProcessInfo> GetProcesses() => Snapshot(Process.GetProcesses());
+
+    /// <summary>
+    /// Lists the running processes with the given name.
+    /// </summary>
+    /// <param name="processName">The process name, e.g. "notepad". A trailing ".exe" is ignored on Windows.
+    /// On Linux the kernel truncates process names to 15 characters.</param>
+    /// <returns>The matching processes (possibly none), or an error if the name is empty.</returns>
+    public static ResultMonad<IReadOnlyList<ProcessInfo>> GetProcessesByName(string processName)
     {
         if (string.IsNullOrWhiteSpace(processName))
-        {
-            ArgumentException exception = new("Process name cannot be null or empty.", nameof(processName));
-            return new ErrorResult(exception);
-        }
-        return new SuccessResult<Process[]>(Process.GetProcessesByName(processName));
+            return new ErrorResult(EmptyName());
+
+        return new SuccessResult<IReadOnlyList<ProcessInfo>>(
+            Snapshot(Process.GetProcessesByName(Normalize(processName))));
     }
 
-
     /// <summary>
-    /// Attempts to kill all processes with the specified name. If successful, returns the count of processes killed.
+    /// Kills every process with the given name, along with each one's child processes, and waits for each to exit.
+    /// The calling process is never killed, even if its name matches.
     /// </summary>
-    /// <param name="processName">The name of the process.</param>
-    /// <returns>A <see cref="ResultMonadMultiError{int}"/> containing the count of processes killed or errors.</returns>
-    public static ResultMonadMultiError<int> KillProcessByName(string processName)
+    /// <param name="processName">The process name, e.g. "notepad". A trailing ".exe" is ignored on Windows.</param>
+    /// <param name="timeout">How long to wait for each process to exit. Defaults to <see cref="DefaultKillTimeout"/>.</param>
+    /// <returns>The number of processes killed, or every error encountered (for example access denied,
+    /// or a <see cref="TimeoutException"/> for a process that did not exit in time).</returns>
+    public static ResultMonadMultiError<int> KillProcessesByName(string processName, TimeSpan? timeout = null)
     {
         if (string.IsNullOrWhiteSpace(processName))
+            return new ErrorResults([EmptyName()]);
+
+        TimeSpan wait = timeout ?? DefaultKillTimeout;
+        List<Exception> errors = [];
+        int killed = 0;
+
+        Process[] processes = Process.GetProcessesByName(Normalize(processName));
+        try
         {
-            return new ErrorResults([new ArgumentException("Process name cannot be null or empty.", nameof(processName))]);
+            foreach (Process process in processes)
+            {
+                if (process.Id == Environment.ProcessId)
+                    continue;
+
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                    if (process.WaitForExit(wait))
+                        killed++;
+                    else
+                        errors.Add(new TimeoutException($"Process {process.Id} ('{processName}') did not exit within {wait}."));
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(ex);
+                }
+            }
+        }
+        finally
+        {
+            foreach (Process process in processes)
+                process.Dispose();
         }
 
-        List<Exception> error_log = [];
-        int count = 0;
-        Process[]? processes = Process.GetProcessesByName(processName);
+        return errors.Count > 0
+            ? new ErrorResults([.. errors])
+            : new SuccessResult<int>(killed);
+    }
+
+    private static string Normalize(string processName)
+    {
+        processName = processName.Trim();
+        return OperatingSystem.IsWindows() && processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? processName[..^4]
+            : processName;
+    }
+
+    private static IReadOnlyList<ProcessInfo> Snapshot(Process[] processes)
+    {
+        List<ProcessInfo> list = new(processes.Length);
         foreach (Process process in processes)
         {
-            try
+            using (process)
             {
-                process.Kill();
-                count++;
-            }
-            catch (Exception ex)
-            {
-                error_log.Add(ex);
+                try { list.Add(new ProcessInfo(process.Id, process.ProcessName)); }
+                catch (InvalidOperationException) { } // exited between listing and reading its name
             }
         }
-
-        return (error_log.Count >= 1) ?
-            new ErrorResults(error_log.ToArray())
-            : new SuccessResult<int>(count);
+        return list;
     }
+
+    private static ArgumentException EmptyName() =>
+        new("Process name cannot be null or empty.", "processName");
 }

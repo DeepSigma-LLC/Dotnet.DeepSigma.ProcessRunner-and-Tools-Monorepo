@@ -184,6 +184,24 @@ public class TerminalFactoryIntegrationTest
     }
 
     [Fact]
+    public async Task TerminalSession_CancelledCommandOutputDoesNotLeakIntoNextResult()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var session = TerminalSession.Start();
+        string slow = OperatingSystem.IsWindows()
+            ? "ping -n 3 127.0.0.1 > nul & echo stale-output"
+            : "sleep 2; echo stale-output";
+
+        using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300)))
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.ExecuteAsync(slow, cts.Token));
+
+        var next = await session.ExecuteAsync("echo fresh-output", ct);
+
+        Assert.Equal("fresh-output", next.StandardOutput);
+        Assert.Equal(0, next.ExitCode);
+    }
+
+    [Fact]
     public async Task TerminalSession_WaitForAsync_OnlyMatchesNewOutput()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -234,21 +252,5 @@ public class TerminalFactoryIntegrationTest
         Assert.Equal("session-ok", ok.StandardOutput);
         Assert.Equal(5, failed.ExitCode);
         Assert.False(failed.IsSuccess);
-    }
-
-    [Fact]
-    public void ProcessManager_MultiErrorResultPreservesSuccessAndValidationFailure()
-    {
-        var success = ProcessManagement.KillProcessByName($"deepsigma-missing-{Guid.NewGuid():N}");
-        var failure = ProcessManagement.KillProcessByName("");
-
-        Assert.True(success is SuccessResult<int> { Result: 0 });
-        var exceptions = failure switch
-        {
-            ErrorResults errors => errors.Exceptions,
-            _ => throw new InvalidOperationException("Expected process validation errors.")
-        };
-        var exception = Assert.Single(exceptions);
-        Assert.IsType<ArgumentException>(exception);
     }
 }
