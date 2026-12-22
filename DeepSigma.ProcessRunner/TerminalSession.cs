@@ -1,7 +1,6 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using DeepSigma.ProcessRunner.Model;
 
 namespace DeepSigma.ProcessRunner;
 
@@ -127,8 +126,9 @@ public sealed class TerminalSession : IAsyncDisposable
 
     /// <summary>
     /// Sends a command and waits for it to finish. Safe to call concurrently — calls are serialized.
+    /// The exit code is the shell's last exit status; -1 if it could not be read.
     /// </summary>
-    public async Task<CommandResult> ExecuteAsync(string command, CancellationToken ct = default)
+    public async Task<ProcessResult> ExecuteAsync(string command, CancellationToken ct = default)
     {
         if (_process.HasExited)
             throw new InvalidOperationException("The shell session has already exited.");
@@ -136,6 +136,7 @@ public sealed class TerminalSession : IAsyncDisposable
         await _oneCommandAtATime.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            var clock = Stopwatch.StartNew();
             var marker = $"__END_{Guid.NewGuid():N}__";
             var completed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -174,7 +175,8 @@ public sealed class TerminalSession : IAsyncDisposable
                 int exitCode = int.TryParse(
                     tail.Trim().Split('\n', 2)[0].Trim(), out int parsed) ? parsed : -1;
 
-                return new CommandResult(Strip(body).Trim(), _rawStderr.ToString().Trim(), exitCode);
+                return new ProcessResult(command, exitCode, exitCode == 0,
+                    Strip(body).Trim(), _rawStderr.ToString().Trim(), clock.Elapsed);
             }
         }
         finally

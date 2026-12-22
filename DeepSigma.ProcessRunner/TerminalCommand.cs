@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
+using System.Text;
 
 namespace DeepSigma.ProcessRunner;
 
@@ -18,9 +19,10 @@ public sealed record TerminalCommand
     public ImmutableArray<string> Arguments { get; init; } = [];
 
     /// <summary>
-    /// Environment variables to set for the child process. This is an immutable dictionary where each key-value pair represents an environment variable name and its corresponding value.
+    /// Environment variables to set for the child process, on top of the parent's environment.
+    /// A null value removes that variable from the child's environment.
     /// </summary>
-    public ImmutableDictionary<string, string> Environment { get; init; } = ImmutableDictionary<string, string>.Empty;
+    public ImmutableDictionary<string, string?> Environment { get; init; } = ImmutableDictionary<string, string?>.Empty;
 
     /// <summary>
     /// The working directory for the child process. If not set, the current working directory of the parent process will be used. This property is optional and can be null.
@@ -35,15 +37,21 @@ public sealed record TerminalCommand
     public string? StandardInput { get; init; }
 
     /// <summary>
-    /// The maximum amount of time to wait for the command to complete before timing out. The default value is 5 minutes. This property is optional and can be set to a different TimeSpan value as needed.
+    /// The maximum time to wait before killing the process tree. Defaults to 5 minutes.
+    /// Use <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> for no limit.
     /// </summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// True for tools like git/npm/pip that write normal progress text to stderr on success.
-    /// Tells the runner not to treat stderr content as evidence of failure.
+    /// Exit codes that count as success. Defaults to just 0. Success is decided by exit code alone;
+    /// text on stderr is never treated as failure, because tools like git, npm and pip write progress there.
     /// </summary>
-    public bool StandardErrorIsInformational { get; init; }
+    public ImmutableArray<int> SuccessExitCodes { get; init; } = [0];
+
+    /// <summary>
+    /// Encoding for stdin, stdout and stderr. Defaults to UTF-8 without a byte-order mark.
+    /// </summary>
+    public Encoding Encoding { get; init; } = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     // -- fluent options; keep tool knowledge separate from call-site preferences --
 
@@ -62,12 +70,12 @@ public sealed record TerminalCommand
     public TerminalCommand WithTimeout(TimeSpan timeout) => this with { Timeout = timeout };
 
     /// <summary>
-    /// Sets an environment variable for the command. This method returns a new instance of TerminalCommand with the specified environment variable, allowing for fluent configuration of the command.
+    /// Sets an environment variable for the command, or removes it from the child's environment when <paramref name="value"/> is null.
+    /// Returns a new instance.
     /// </summary>
-    /// <param name="key"></param>
-    /// <param name="value"></param>
-    /// <returns></returns>
-    public TerminalCommand WithEnvironment(string key, string value) =>
+    /// <param name="key">The variable name.</param>
+    /// <param name="value">The value, or null to remove the variable.</param>
+    public TerminalCommand WithEnvironment(string key, string? value) =>
         this with { Environment = Environment.SetItem(key, value) };
 
     /// <summary>
@@ -77,6 +85,12 @@ public sealed record TerminalCommand
     /// <returns></returns>
     public TerminalCommand WithStandardInput(string text) =>
         this with { StandardInput = text };
+
+    /// <summary>
+    /// Sets which exit codes count as success (for example robocopy, where 1 means "files copied"). Returns a new instance.
+    /// </summary>
+    public TerminalCommand WithSuccessExitCodes(params int[] exitCodes) =>
+        this with { SuccessExitCodes = [.. exitCodes] };
 
     /// <summary>
     /// Creates a TerminalCommand instance with the specified file name and arguments. 

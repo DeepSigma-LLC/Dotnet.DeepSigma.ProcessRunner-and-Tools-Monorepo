@@ -1,4 +1,4 @@
-﻿namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.TerminalFactory;
 
 /// <summary>
 /// Node.js 'node' and 'npm' commands.
@@ -31,7 +31,7 @@ public static class Node
     private static TerminalCommand Shim(string tool, string[] args)
     {
         var line = $"{tool} {string.Join(' ', args.Select(Quote))}";
-        return Shell.Run(line) with { StandardErrorIsInformational = true };
+        return Shell.Run(line);
     }
 
     private static string Quote(string a) => a.Contains(' ') ? $"\"{a}\"" : a;

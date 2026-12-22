@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 
 namespace DeepSigma.ProcessRunner.TerminalFactory;
 
@@ -10,13 +10,13 @@ public static class Python
     // 'python' is a Store stub on Windows and often absent on Linux. 'py' / 'python3' are correct.
     private static string Exe => System.OperatingSystem.IsWindows() ? "py" : "python3";
 
-    private static readonly ImmutableDictionary<string, string> RequiredEnv =
-        ImmutableDictionary<string, string>.Empty
+    private static readonly ImmutableDictionary<string, string?> RequiredEnv =
+        ImmutableDictionary<string, string?>.Empty
             .Add("PYTHONUNBUFFERED", "1")     // stdout is block-buffered on a pipe; without this you get nothing until exit
             .Add("PYTHONIOENCODING", "utf-8"); // otherwise Windows emits cp1252 and mangles non-ASCII
 
     private static TerminalCommand Base(string exe, IEnumerable<string> args) =>
-        new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnv, StandardErrorIsInformational = true };
+        new() { FileName = exe, Arguments = [.. args], Environment = RequiredEnv };
 
     /// <summary>
     /// Run a Python script with the specified arguments.

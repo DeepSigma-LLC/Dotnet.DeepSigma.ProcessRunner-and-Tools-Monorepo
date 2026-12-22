@@ -1,24 +1,7 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 
 namespace DeepSigma.ProcessRunner.TerminalFactory;
 
-
-// ---------------------------------------------------------------------------
-// DESCRIPTOR CHANGE
-// Add this to TerminalCommand. 'dotnet run -' needs source piped to stdin,
-// but the runner currently closes stdin immediately to prevent hangs.
-// Making it an explicit, opt-in property keeps the safe default intact.
-// ---------------------------------------------------------------------------
-//
-//     public string? StandardInput { get; init; }
-//
-// And in Terminal.RunAsync, replace  process.StandardInput.Close();  with:
-//
-//     if (command.StandardInput is { } stdin)
-//         await process.StandardInput.WriteAsync(stdin.AsMemory(), ct).ConfigureAwait(false);
-//     process.StandardInput.Close();   // ALWAYS close — EOF is what unblocks the child.
-//
-// ---------------------------------------------------------------------------
 
 /// <summary>
 /// .NET 10 file-based apps ("dotnet run app.cs"). Single .cs file, no .csproj,
@@ -26,8 +9,8 @@ namespace DeepSigma.ProcessRunner.TerminalFactory;
 /// </summary>
 public static class DotnetScript
 {
-    private static readonly ImmutableDictionary<string, string> RequiredEnv =
-        ImmutableDictionary<string, string>.Empty
+    private static readonly ImmutableDictionary<string, string?> RequiredEnv =
+        ImmutableDictionary<string, string?>.Empty
             .Add("DOTNET_NOLOGO", "1")
             .Add("DOTNET_CLI_TELEMETRY_OPTOUT", "1");
 
@@ -39,7 +22,6 @@ public static class DotnetScript
         FileName = "dotnet",
         Arguments = [.. args],
         Environment = RequiredEnv,
-        StandardErrorIsInformational = true, // restore/build progress goes to stderr on SUCCESS
         Timeout = timeout ?? ColdStartTimeout,
     };
 
@@ -89,9 +71,8 @@ public static class DotnetScript
 
     /// <summary>
     /// Compiles and runs C# source piped straight to stdin — nothing touches disk.
-    /// Useful for executing generated code. Note this REQUIRES StandardInput support
-    /// in the runner; the source is the process's stdin, so the script itself cannot
-    /// read from stdin.
+    /// Useful for executing generated code. The source is the process's stdin,
+    /// so the script itself cannot read from stdin.
     /// </summary>
     /// <param name="sourceCode">The C# source code to be executed.</param>
     /// <returns>A TerminalCommand configured to run the specified source code.</returns>   

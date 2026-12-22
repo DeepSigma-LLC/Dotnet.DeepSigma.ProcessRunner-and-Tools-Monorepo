@@ -1,4 +1,4 @@
-﻿
+
 namespace DeepSigma.ProcessRunner.TerminalFactory;
 
 /// <summary>
@@ -12,7 +12,7 @@ public static class Dotnet
     /// <param name="args"></param>
     /// <returns></returns>
     public static TerminalCommand Run(params string[] args) =>
-        new() { FileName = "dotnet", Arguments = [.. args], StandardErrorIsInformational = true };
+        new() { FileName = "dotnet", Arguments = [.. args] }; // build/test progress goes to stderr; success is judged by exit code
 
     /// <summary>
     /// Builds a .NET project. This is a convenience method that wraps the 'dotnet build' command with the specified project path and the '--nologo' option to suppress the logo output.

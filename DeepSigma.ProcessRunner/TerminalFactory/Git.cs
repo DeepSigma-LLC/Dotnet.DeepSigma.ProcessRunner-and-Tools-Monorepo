@@ -1,4 +1,4 @@
-﻿namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.TerminalFactory;
 
 /// <summary>
 /// Git commands. Git is not a shell, so you can run it directly without going through cmd.exe or sh.
@@ -15,6 +15,6 @@ public static class GitCommand
         FileName = "git",
         // --no-pager: git will otherwise try to page and hang against a pipe.
         Arguments = ["--no-pager", .. args],
-        StandardErrorIsInformational = true, // 'git clone' writes progress to stderr on SUCCESS
+        // Note: 'git clone' writes progress to stderr on SUCCESS; success is judged by exit code only.
     };
 }

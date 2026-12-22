@@ -1,101 +1,54 @@
 ﻿using DeepSigma.Core.Monads;
-using System.Diagnostics;
-using System.Text;
 
 namespace DeepSigma.ProcessRunner;
 
-
 /// <summary>
-/// Provides methods to run commands in a terminal and capture their output or errors.
+/// Static entry point for running a <see cref="TerminalCommand"/> once.
+/// Uses <see cref="SystemProcessRunner.Instance"/>; inject <see cref="IProcessRunner"/> instead when you need to fake it.
 /// </summary>
 public static class Terminal
 {
     /// <summary>
-    /// Run a command in a terminal and return the output or error.
+    /// Runs the command to completion and returns the full result, or an error.
+    /// See <see cref="IProcessRunner.RunAsync"/> for the error cases.
     /// </summary>
     /// <param name="command">The command to run.</param>
-    /// <returns>The result of the command execution.</returns>
-    public static ResultMonad<string> Run(TerminalCommand command)
-        => RunAsync(command).GetAwaiter().GetResult();
-
-    /// <summary>
-    /// Run a command in a terminal and return the output or error.
-    /// </summary>
-    /// <param name="command">The command to run.</param>
-    /// <param name="ct">A cancellation token to cancel the operation.</param>
-    /// <returns>The result of the command execution.</returns>
-    public static async Task<ResultMonad<string>> RunAsync(
+    /// <param name="onOutput">Optional callback for each output line as it arrives.</param>
+    /// <param name="ct">Cancels the run and kills the process tree.</param>
+    public static Task<ResultMonad<ProcessResult>> RunAsync(
         TerminalCommand command,
+        Action<OutputLine>? onOutput = null,
         CancellationToken ct = default)
+        => SystemProcessRunner.Instance.RunAsync(command, onOutput, ct);
+
+    /// <summary>
+    /// Synchronous <see cref="RunAsync"/>. Blocks the calling thread.
+    /// </summary>
+    public static ResultMonad<ProcessResult> Run(TerminalCommand command, Action<OutputLine>? onOutput = null)
+        => RunAsync(command, onOutput).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Runs the command and returns its trimmed stdout. The shortcut for commands you only want text from.
+    /// </summary>
+    public static async Task<ResultMonad<string>> GetOutputAsync(TerminalCommand command, CancellationToken ct = default)
     {
-        var psi = new ProcessStartInfo
+        var result = await RunAsync(command, null, ct).ConfigureAwait(false);
+        return result switch
         {
-            FileName = command.FileName,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
+            SuccessResult<ProcessResult> { Result: { } process } => new SuccessResult<string>(process.StandardOutput.Trim()),
+            ErrorResult error => error,
+            _ => new ErrorResult(new InvalidOperationException("Unexpected result type.")),
         };
-
-        foreach (var arg in command.Arguments)
-            psi.ArgumentList.Add(arg); // no quoting to get wrong
-
-        foreach (var (key, value) in command.Environment)
-            psi.Environment[key] = value;
-
-        if (!string.IsNullOrEmpty(command.WorkingDirectory))
-            psi.WorkingDirectory = command.WorkingDirectory;
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(command.Timeout);
-
-        try
-        {
-            using var process = new Process { StartInfo = psi };
-
-            if (!process.Start())
-                return new ErrorResult(new Exception($"Failed to start: {command}"));
-
-            process.StandardInput.Close(); // nothing can block waiting on input
-
-            var outputTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            var errorTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
-
-            try
-            {
-                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                return new ErrorResult(new TimeoutException($"Timed out after {command.Timeout}: {command}"));
-            }
-
-            var output = (await outputTask.ConfigureAwait(false)).Trim();
-            var errors = (await errorTask.ConfigureAwait(false)).Trim();
-
-            if (process.ExitCode == 0)
-                return new SuccessResult<string>(output.Length > 0 ? output : errors);
-
-            return new ErrorResult(new Exception(
-                $"Exit code {process.ExitCode} from '{command}': {(errors.Length > 0 ? errors : output)}"));
-        }
-        catch (Exception ex)
-        {
-            return new ErrorResult(ex);
-        }
     }
 
     /// <summary>
-    /// Is this executable resolvable on PATH?
+    /// Synchronous <see cref="GetOutputAsync"/>. Blocks the calling thread.
     /// </summary>
-    public static bool Exists(string program)
-    {
-        var locator = System.OperatingSystem.IsWindows() ? "where" : "which";
-        return Run(TerminalCommand.Raw(locator, program)) is SuccessResult<string>;
-    }
+    public static ResultMonad<string> GetOutput(TerminalCommand command)
+        => GetOutputAsync(command).GetAwaiter().GetResult();
 
+    /// <summary>
+    /// Is this executable resolvable on PATH? Checked in-process and cached; see <see cref="ProgramLocator"/>.
+    /// </summary>
+    public static bool Exists(string program) => ProgramLocator.Exists(program);
 }

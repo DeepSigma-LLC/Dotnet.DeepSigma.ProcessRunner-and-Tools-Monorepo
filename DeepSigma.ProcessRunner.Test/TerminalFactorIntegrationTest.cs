@@ -7,39 +7,129 @@ namespace DeepSigma.ProcessRunner.Test;
 
 public class TerminalFactorIntegrationTest
 {
-    [Fact]
-    public async Task Terminal_RunAsync_ReturnsOutputOnSuccess()
+    private static ProcessResult Unwrap(ResultMonad<ProcessResult> result) => result switch
     {
-        var result = await Terminal.RunAsync(Shell.Run("echo deepsigma-result"), CancellationToken.None);
+        SuccessResult<ProcessResult> { Result: { } value } => value,
+        ErrorResult error => throw error.Exception,
+        _ => throw new InvalidOperationException("Unexpected terminal result.")
+    };
 
-        var output = result switch
-        {
-            SuccessResult<string> success => success.Result,
-            ErrorResult error => throw error.Exception,
-            _ => throw new InvalidOperationException("Unexpected terminal result.")
-        };
-        Assert.Equal("deepsigma-result", output);
+    private static Exception ErrorOf<T>(ResultMonad<T> result) => result switch
+    {
+        ErrorResult error => error.Exception,
+        _ => throw new InvalidOperationException("Expected an error result.")
+    };
+
+    [Fact]
+    public async Task Terminal_GetOutputAsync_ReturnsTrimmedStdout()
+    {
+        var result = await Terminal.GetOutputAsync(Shell.Run("echo deepsigma-result"), CancellationToken.None);
+
+        Assert.True(result is SuccessResult<string> { Result: "deepsigma-result" });
     }
 
     [Fact]
-    public void Terminal_Run_ReturnsErrorOnNonzeroExit()
+    public async Task Terminal_RunAsync_CapturesExitCodeStdoutAndStderr()
     {
-        var result = Terminal.Run(Shell.Run("exit 17"));
+        var result = Unwrap(await Terminal.RunAsync(Shell.Run("echo out&& echo err 1>&2"), ct: TestContext.Current.CancellationToken));
 
-        var exception = result switch
-        {
-            ErrorResult error => error.Exception,
-            _ => throw new InvalidOperationException("Expected a terminal error.")
-        };
-        Assert.Contains("Exit code 17", exception.Message);
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.IsSuccess);
+        Assert.Equal("out", result.StandardOutput.Trim());
+        Assert.Equal("err", result.StandardError.Trim());
     }
 
     [Fact]
-    public void Terminal_Run_ReturnsErrorWhenExecutableIsMissing()
+    public void Terminal_Run_ReturnsProcessFailedExceptionWithResultOnNonzeroExit()
+    {
+        var exception = ErrorOf(Terminal.Run(Shell.Run("echo boom 1>&2&& exit 17")));
+
+        var failed = Assert.IsType<ProcessFailedException>(exception);
+        Assert.Equal(17, failed.ExitCode);
+        Assert.Equal("boom", failed.Result.StandardError.Trim());
+        Assert.Contains("Exit code 17", failed.Message);
+    }
+
+    [Fact]
+    public void Terminal_Run_HonorsCustomSuccessExitCodes()
+    {
+        var result = Unwrap(Terminal.Run(Shell.Run("exit 3").WithSuccessExitCodes(0, 3)));
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.True(result.IsSuccess);
+    }
+
+    [Fact]
+    public void Terminal_Run_ReturnsStartExceptionWhenExecutableIsMissing()
     {
         var result = Terminal.Run(TerminalCommand.Raw($"deepsigma-missing-{Guid.NewGuid():N}"));
 
-        Assert.True(result is ErrorResult);
+        Assert.IsType<ProcessStartException>(ErrorOf(result));
+    }
+
+    [Fact]
+    public void Terminal_Run_WritesStandardInput()
+    {
+        var command = OperatingSystem.IsWindows()
+            ? Shell.Run("findstr .")
+            : Shell.Run("cat");
+
+        var result = Unwrap(Terminal.Run(command.WithStandardInput("piped-in\n")));
+
+        Assert.Equal("piped-in", result.StandardOutput.Trim());
+    }
+
+    [Fact]
+    public void Terminal_Run_StreamsLinesThroughCallback()
+    {
+        List<OutputLine> lines = [];
+
+        Unwrap(Terminal.Run(Shell.Run("echo one&& echo two"), lines.Add));
+
+        Assert.Equal(["one", "two"], lines.Where(l => l.Stream == OutputStream.StandardOutput).Select(l => l.Text.Trim()));
+    }
+
+    [Fact]
+    public void Terminal_Run_SetsAndRemovesEnvironmentVariables()
+    {
+        Environment.SetEnvironmentVariable("DS_REMOVE", "inherited");
+        var command = (OperatingSystem.IsWindows()
+                ? Shell.Run("echo %DS_SET%-%DS_REMOVE%")
+                : Shell.Run("echo $DS_SET-${DS_REMOVE:-%DS_REMOVE%}"))
+            .WithEnvironment("DS_SET", "yes")
+            .WithEnvironment("DS_REMOVE", null);
+
+        var result = Unwrap(Terminal.Run(command));
+
+        Assert.Equal("yes-%DS_REMOVE%", result.StandardOutput.Trim());
+    }
+
+    [Fact]
+    public async Task Terminal_RunAsync_TimesOutAndKillsProcess()
+    {
+        var command = (OperatingSystem.IsWindows()
+                ? PowerShell.Run("Start-Sleep -Seconds 30")
+                : Shell.Run("sleep 30"))
+            .WithTimeout(TimeSpan.FromMilliseconds(500));
+
+        var clock = Stopwatch.StartNew();
+        var result = await Terminal.RunAsync(command, ct: TestContext.Current.CancellationToken);
+
+        Assert.IsType<TimeoutException>(ErrorOf(result));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"Took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Terminal_RunAsync_ThrowsOnCallerCancellation()
+    {
+        var command = OperatingSystem.IsWindows()
+            ? PowerShell.Run("Start-Sleep -Seconds 30")
+            : Shell.Run("sleep 30");
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+
+        var clock = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Terminal.RunAsync(command, ct: cts.Token));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"Took {clock.Elapsed}");
     }
 
     [Fact]
@@ -62,6 +152,20 @@ public class TerminalFactorIntegrationTest
         Assert.True(error is ErrorResult { Exception: FileNotFoundException });
         Assert.True(ProgramLocator.Exists(executable));
         Assert.False(ProgramLocator.Exists(missing));
+    }
+
+    [Fact]
+    public async Task TerminalSession_ExecuteAsync_ReturnsProcessResult()
+    {
+        await using var session = TerminalSession.Start();
+
+        var ok = await session.ExecuteAsync("echo session-ok", TestContext.Current.CancellationToken);
+        var failed = await session.ExecuteAsync(OperatingSystem.IsWindows() ? "cmd /c exit 5" : "(exit 5)", TestContext.Current.CancellationToken);
+
+        Assert.True(ok.IsSuccess);
+        Assert.Equal("session-ok", ok.StandardOutput);
+        Assert.Equal(5, failed.ExitCode);
+        Assert.False(failed.IsSuccess);
     }
 
     [Fact]
