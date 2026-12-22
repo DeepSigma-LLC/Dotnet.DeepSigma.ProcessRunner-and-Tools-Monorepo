@@ -61,12 +61,13 @@ public static class Python
     public static TerminalCommand Pip(params string[] args) => Module("pip", args);
 
     /// <summary>
-    /// Creates a Python virtual environment wrapper.
+    /// Wraps an existing Python virtual environment, so commands run with its interpreter.
+    /// </summary>
     /// <remarks>
     /// A venv is NOT activated by inheriting PATH — activation is a shell-session property.
     /// The only reliable way is to invoke the venv's interpreter directly.
     /// </remarks>
-    /// </summary>
+    /// <param name="venvPath">The path to the virtual environment folder.</param>
     public static PythonEnvironment VirtualEnv(string venvPath) => new(venvPath);
 
     /// <summary>

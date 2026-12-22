@@ -8,8 +8,8 @@ public static class Git
     /// <summary>
     /// Runs a Git command with the specified arguments.
     /// </summary>
-    /// <param name="args"></param>
-    /// <returns></returns>
+    /// <param name="args">Arguments to pass to git, e.g. "status", "--short".</param>
+    /// <returns>A <see cref="TerminalCommand"/> that runs git with paging disabled.</returns>
     public static TerminalCommand Run(params string[] args) => new()
     {
         FileName = "git",

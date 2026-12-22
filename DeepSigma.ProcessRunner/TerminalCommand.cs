@@ -66,15 +66,15 @@ public sealed record TerminalCommand
     /// <summary>
     /// Sets the working directory for the command. This method returns a new instance of TerminalCommand with the specified working directory, allowing for fluent configuration of the command.
     /// </summary>
-    /// <param name="workingDirectory"></param>
-    /// <returns></returns>
+    /// <param name="workingDirectory">The directory the process starts in.</param>
+    /// <returns>A copy of this command with the working directory set.</returns>
     public TerminalCommand In(string workingDirectory) => this with { WorkingDirectory = workingDirectory };
 
     /// <summary>
     /// Sets the timeout for the command. This method returns a new instance of TerminalCommand with the specified timeout, allowing for fluent configuration of the command.
     /// </summary>
-    /// <param name="timeout"></param>
-    /// <returns></returns>
+    /// <param name="timeout">How long to wait before killing the process tree, or <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> for no limit.</param>
+    /// <returns>A copy of this command with the timeout set.</returns>
     public TerminalCommand WithTimeout(TimeSpan timeout) => this with { Timeout = timeout };
 
     /// <summary>
@@ -89,8 +89,8 @@ public sealed record TerminalCommand
     /// <summary>
     /// Sets the standard input for the command. This method returns a new instance of TerminalCommand with the specified standard input, allowing for fluent configuration of the command.
     /// </summary>
-    /// <param name="text"></param>
-    /// <returns></returns>
+    /// <param name="text">Text written to the process's stdin before the pipe is closed.</param>
+    /// <returns>A copy of this command with the standard input set.</returns>
     public TerminalCommand WithStandardInput(string text) =>
         this with { StandardInput = text };
 
@@ -101,15 +101,17 @@ public sealed record TerminalCommand
         this with { SuccessExitCodes = [.. exitCodes] };
 
     /// <summary>
-    /// Creates a TerminalCommand instance with the specified file name and arguments. 
-    /// This method is intended for advanced scenarios where you need to bypass the default behavior of the command execution. 
-    /// Use this method with caution, as it allows you to specify any executable and arguments, which may lead to unexpected behavior if not used correctly.
+    /// Creates a command for any executable, for tools that have no factory class.
+    /// Each argument is passed to the process exactly as given. Throws <see cref="ArgumentException"/>
+    /// for a shell given nothing to run, or (on Windows) a .cmd/.bat file, which needs <see cref="TerminalFactory.Shell.RunBatch"/>.
+    /// </summary>
     /// <remarks>
     /// ESCAPE HATCH. You own every quirk: shims, required flags, env vars, buffering.
     /// Named so it is greppable in review. Prefer a factory; if you find yourself
     /// calling Raw twice for the same tool, write a factory instead.
     /// </remarks>
-    /// </summary>
+    /// <param name="fileName">The executable name (resolved on PATH) or path.</param>
+    /// <param name="arguments">Arguments, each passed to the process as one argument.</param>
     public static TerminalCommand Raw(string fileName, params string[] arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);

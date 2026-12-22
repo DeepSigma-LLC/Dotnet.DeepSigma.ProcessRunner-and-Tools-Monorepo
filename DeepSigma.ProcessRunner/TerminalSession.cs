@@ -81,8 +81,8 @@ public sealed class TerminalSession : IAsyncDisposable
     /// <summary>
     /// Starts a new shell process and returns a <see cref="TerminalSession"/> to manage it.
     /// </summary>
-    /// <param name="workingDirectory"></param>
-    /// <returns></returns>
+    /// <param name="workingDirectory">The shell's starting directory, or null for the current directory.</param>
+    /// <returns>A running session. Dispose it to end the shell.</returns>
     public static TerminalSession Start(string? workingDirectory = null)
     {
         bool isWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);

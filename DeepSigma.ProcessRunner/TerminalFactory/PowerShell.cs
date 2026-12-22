@@ -1,7 +1,7 @@
-﻿namespace DeepSigma.ProcessRunner.TerminalFactory;
+namespace DeepSigma.ProcessRunner.TerminalFactory;
 
 /// <summary>
-/// Powershell command line execution. Use for builtins (echo, dir), pipes, redirection.
+/// PowerShell commands and script files. Uses pwsh (PowerShell 7+) when it is on PATH, otherwise Windows PowerShell 5.1.
 /// </summary>
 public static class PowerShell
 {
@@ -11,8 +11,8 @@ public static class PowerShell
     /// <summary>
     /// Runs a command line through PowerShell. Use for builtins (echo, dir), pipes, redirection.
     /// </summary>
-    /// <param name="script"></param>
-    /// <returns></returns>
+    /// <param name="script">The PowerShell script text to run.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that runs the script non-interactively, without the user's profile.</returns>
     public static TerminalCommand Run(string script) => new()
     {
         FileName = Exe,
@@ -23,11 +23,11 @@ public static class PowerShell
     };
 
     /// <summary>
-    /// Runs a PowerShell script file with the specified arguments. Use for builtins (echo, dir), pipes, redirection.
+    /// Runs a PowerShell script file (.ps1) with the specified arguments. The execution policy is bypassed for this process only.
     /// </summary>
-    /// <param name="scriptPath"></param>
-    /// <param name="args"></param>
-    /// <returns></returns>
+    /// <param name="scriptPath">The path to the .ps1 file.</param>
+    /// <param name="args">Arguments to pass to the script.</param>
+    /// <returns>A <see cref="TerminalCommand"/> that runs the script file non-interactively, without the user's profile.</returns>
     public static TerminalCommand File(string scriptPath, params string[] args) => new()
     {
         FileName = Exe,
