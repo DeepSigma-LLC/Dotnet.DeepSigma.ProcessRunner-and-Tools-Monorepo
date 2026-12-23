@@ -5,11 +5,11 @@ A family of .NET packages for running local processes and command-line tools: on
 | Package | Use it to | Needs installed |
 |---|---|---|
 | [`DeepSigma.ProcessRunner`](src/DeepSigma.ProcessRunner/README.md) | Run any program or shell command: typed results, streaming, timeouts, cancellation, long-lived shell sessions | Nothing |
-| [`DeepSigma.GitClient`](src/DeepSigma.GitClient/README.md) | Repository status, commit history, cloning with progress, any git command | git |
-| [`DeepSigma.FileSearch`](src/DeepSigma.FileSearch/README.md) | Fast search and search-and-replace across files, respecting `.gitignore` | ripgrep (`rg`) |
-| [`DeepSigma.PythonRunner`](src/DeepSigma.PythonRunner/README.md) | Python scripts, pip and uv, virtual environments, multi-turn interactive sessions | Python (uv optional) |
-| [`DeepSigma.DotnetRunner`](src/DeepSigma.DotnetRunner/README.md) | dotnet build and test, file-based apps (`dotnet run app.cs`) | .NET SDK |
-| [`DeepSigma.NodeRunner`](src/DeepSigma.NodeRunner/README.md) | Node.js scripts, npm and yarn, with safe arguments for the Windows shims | Node.js |
+| [`DeepSigma.ProcessRunner.Tools.GitClient`](src/DeepSigma.ProcessRunner.Tools.GitClient/README.md) | Repository status, commit history, init, add, commit, pull, push, cloning with progress, any git command | git |
+| [`DeepSigma.ProcessRunner.Tools.FileSearch`](src/DeepSigma.ProcessRunner.Tools.FileSearch/README.md) | Fast search and search-and-replace across files, respecting `.gitignore` | ripgrep (`rg`) |
+| [`DeepSigma.ProcessRunner.Tools.PythonRunner`](src/DeepSigma.ProcessRunner.Tools.PythonRunner/README.md) | Python scripts, pip and uv, virtual environments, multi-turn interactive sessions | Python (uv optional) |
+| [`DeepSigma.ProcessRunner.Tools.DotnetRunner`](src/DeepSigma.ProcessRunner.Tools.DotnetRunner/README.md) | dotnet build and test, file-based apps (`dotnet run app.cs`) | .NET SDK |
+| [`DeepSigma.ProcessRunner.Tools.NodeRunner`](src/DeepSigma.ProcessRunner.Tools.NodeRunner/README.md) | Node.js scripts, npm and yarn, with safe arguments for the Windows shims | Node.js |
 
 Every tool package depends on the core, so installing one brings in the other. All target .NET 11.
 
@@ -56,7 +56,7 @@ On Windows, after installing a tool, restart the terminal or IDE before running 
 
 ## Adding a tool package
 
-1. **Create the projects.** Add `src/DeepSigma.<Name>/` with a `.csproj` that sets `Version` and `Description` and references `DeepSigma.ProcessRunner`, plus a `README.md`. Add `tests/DeepSigma.<Name>.Test/` referencing it. Add both to `DeepSigma.ProcessRunner.slnx`. Shared settings, the icon and the test framework come from the `Directory.Build.props` files.
+1. **Create the projects.** Add `src/DeepSigma.ProcessRunner.Tools.<Name>/` with a `.csproj` that sets `Version` and `Description` and references `DeepSigma.ProcessRunner`, plus a `README.md`. Its namespace is the project name. Add `tests/DeepSigma.ProcessRunner.Tools.<Name>.Test/` referencing it. Give `<Name>` a suffix such as `Client` or `Runner` (`GitClient`, not `Git`): a namespace ending in the same name as a class inside it (`Tools.Git` containing `Git`) makes `Git.Run(...)` resolve to the namespace. Add both to `DeepSigma.ProcessRunner.slnx`. Shared settings, the icon and the test framework come from the `Directory.Build.props` files.
 2. **Describe the tool.** Give each class that builds commands a public `static ToolInfo Tool` property: name, executable, install instructions per OS, and a website. Set `Tool = Tool` on every `TerminalCommand` it returns, so a missing tool fails with those instructions.
 3. **Add the convention test.** In the test project:
    ```csharp

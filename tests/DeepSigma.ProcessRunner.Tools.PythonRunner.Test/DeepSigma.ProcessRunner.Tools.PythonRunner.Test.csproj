@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DeepSigma.ProcessRunner.Tools.PythonRunner\DeepSigma.ProcessRunner.Tools.PythonRunner.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -8,7 +8,7 @@ Run local processes and command-line tools from .NET, safely and predictably on 
 - **Streaming**: read output as it arrives, with a callback or `await foreach`.
 - **Missing tools explained**: commands from tool packages fail with install instructions for the user's OS.
 
-Tool packages built on this one: `DeepSigma.GitClient`, `DeepSigma.FileSearch` (ripgrep), `DeepSigma.PythonRunner`, `DeepSigma.DotnetRunner`, `DeepSigma.NodeRunner`.
+Tool packages built on this one: `DeepSigma.ProcessRunner.Tools.GitClient`, `DeepSigma.ProcessRunner.Tools.FileSearch` (ripgrep), `DeepSigma.ProcessRunner.Tools.PythonRunner`, `DeepSigma.ProcessRunner.Tools.DotnetRunner`, `DeepSigma.ProcessRunner.Tools.NodeRunner`.
 
 ## Install
 
@@ -119,7 +119,7 @@ if (await shell.ExecuteAsync("dir") is SuccessResult<ProcessResult> { Result: va
     Console.WriteLine(listing.StandardOutput);
 ```
 
-`ExecuteAsync` returns results like `Terminal.RunAsync`: a non-zero exit code is a `ProcessFailedException` with the output attached. Cancelling it stops waiting but cannot interrupt the command; the next call waits for it to finish and discards its output. For multi-turn Python, use `PythonSession` in `DeepSigma.PythonRunner`, which returns typed results instead of scraping prompts.
+`ExecuteAsync` returns results like `Terminal.RunAsync`: a non-zero exit code is a `ProcessFailedException` with the output attached. Cancelling it stops waiting but cannot interrupt the command; the next call waits for it to finish and discards its output. For multi-turn Python, use `PythonSession` in `DeepSigma.ProcessRunner.Tools.PythonRunner`, which returns typed results instead of scraping prompts.
 
 ## Timeouts
 

@@ -10,18 +10,18 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/DeepSigma.ProcessRunner/DeepSigma.ProcessRunner.csproj" />
-    <Project Path="src/DeepSigma.DotnetRunner/DeepSigma.DotnetRunner.csproj" />
-    <Project Path="src/DeepSigma.FileSearch/DeepSigma.FileSearch.csproj" />
-    <Project Path="src/DeepSigma.GitClient/DeepSigma.GitClient.csproj" />
-    <Project Path="src/DeepSigma.NodeRunner/DeepSigma.NodeRunner.csproj" />
-    <Project Path="src/DeepSigma.PythonRunner/DeepSigma.PythonRunner.csproj" />
+    <Project Path="src/DeepSigma.ProcessRunner.Tools.DotnetRunner/DeepSigma.ProcessRunner.Tools.DotnetRunner.csproj" />
+    <Project Path="src/DeepSigma.ProcessRunner.Tools.FileSearch/DeepSigma.ProcessRunner.Tools.FileSearch.csproj" />
+    <Project Path="src/DeepSigma.ProcessRunner.Tools.GitClient/DeepSigma.ProcessRunner.Tools.GitClient.csproj" />
+    <Project Path="src/DeepSigma.ProcessRunner.Tools.NodeRunner/DeepSigma.ProcessRunner.Tools.NodeRunner.csproj" />
+    <Project Path="src/DeepSigma.ProcessRunner.Tools.PythonRunner/DeepSigma.ProcessRunner.Tools.PythonRunner.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DeepSigma.ProcessRunner.Test/DeepSigma.ProcessRunner.Test.csproj" />
-    <Project Path="tests/DeepSigma.DotnetRunner.Test/DeepSigma.DotnetRunner.Test.csproj" />
-    <Project Path="tests/DeepSigma.FileSearch.Test/DeepSigma.FileSearch.Test.csproj" />
-    <Project Path="tests/DeepSigma.GitClient.Test/DeepSigma.GitClient.Test.csproj" />
-    <Project Path="tests/DeepSigma.NodeRunner.Test/DeepSigma.NodeRunner.Test.csproj" />
-    <Project Path="tests/DeepSigma.PythonRunner.Test/DeepSigma.PythonRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.ProcessRunner.Tools.DotnetRunner.Test/DeepSigma.ProcessRunner.Tools.DotnetRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.ProcessRunner.Tools.FileSearch.Test/DeepSigma.ProcessRunner.Tools.FileSearch.Test.csproj" />
+    <Project Path="tests/DeepSigma.ProcessRunner.Tools.GitClient.Test/DeepSigma.ProcessRunner.Tools.GitClient.Test.csproj" />
+    <Project Path="tests/DeepSigma.ProcessRunner.Tools.NodeRunner.Test/DeepSigma.ProcessRunner.Tools.NodeRunner.Test.csproj" />
+    <Project Path="tests/DeepSigma.ProcessRunner.Tools.PythonRunner.Test/DeepSigma.ProcessRunner.Tools.PythonRunner.Test.csproj" />
   </Folder>
 </Solution>
