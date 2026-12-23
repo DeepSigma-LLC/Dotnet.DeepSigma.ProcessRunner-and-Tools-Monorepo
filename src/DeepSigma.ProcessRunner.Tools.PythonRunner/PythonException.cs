@@ -2,14 +2,15 @@ namespace DeepSigma.ProcessRunner.Tools.PythonRunner;
 
 /// <summary>
 /// Code run in a <see cref="PythonSession"/> raised a Python exception. The session is still usable.
-/// The full <see cref="PythonResult"/>, including output printed before the exception, is attached.
 /// </summary>
-public sealed class PythonException(PythonResult result)
-    : Exception($"{result.Error?.Type}: {result.Error?.Message}")
+/// <param name="result">What the call printed before the exception, and how long it ran.</param>
+/// <param name="error">The Python exception.</param>
+public sealed class PythonException(PythonResult result, PythonError error)
+    : Exception($"{error.Type}: {error.Message}")
 {
-    /// <summary>The result of the call, with <see cref="PythonResult.Error"/> set.</summary>
+    /// <summary>What the call printed before the exception, and how long it ran.</summary>
     public PythonResult Result { get; } = result;
 
-    /// <summary>The Python exception.</summary>
-    public PythonError Error => Result.Error!;
+    /// <summary>The Python exception: type, message and traceback.</summary>
+    public PythonError Error { get; } = error;
 }

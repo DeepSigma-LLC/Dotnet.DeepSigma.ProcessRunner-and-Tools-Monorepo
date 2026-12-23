@@ -127,4 +127,14 @@ public class VirtualEnvTest : IDisposable
         Assert.All(withTimeout.Commands, c => Assert.Equal(TimeSpan.FromHours(1), c.Timeout));
         Assert.Equal([TerminalCommand.DefaultTimeout, TerminalCommand.LongRunningTimeout], withDefaults.Commands.Select(c => c.Timeout));
     }
+
+    [Fact]
+    public async Task UnknownInstaller_IsRejectedBeforeRunningAnything()
+    {
+        var runner = new FakeProcessRunner();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => PythonEnvironment.CreateAsync(Path.Combine(_dir, ".venv"),
+            new VirtualEnvOptions { Installer = (PythonInstaller)99 }, runner: runner, ct: Ct));
+        Assert.Empty(runner.Commands);
+    }
 }

@@ -77,7 +77,8 @@ public static class Ripgrep
         {
             CaseSensitivity.Insensitive => "--ignore-case",
             CaseSensitivity.Smart => "--smart-case",
-            _ => "--case-sensitive",
+            CaseSensitivity.Sensitive => "--case-sensitive",
+            _ => throw new ArgumentOutOfRangeException(nameof(options), options.Case, "Unknown CaseSensitivity value."),
         }];
         if (options.FixedStrings) args.Add("--fixed-strings");
         if (options.WholeWord) args.Add("--word-regexp");

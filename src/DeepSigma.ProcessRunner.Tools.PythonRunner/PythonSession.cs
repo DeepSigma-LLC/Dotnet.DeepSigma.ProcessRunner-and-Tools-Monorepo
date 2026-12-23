@@ -48,9 +48,12 @@ public sealed class PythonSession : IAsyncDisposable
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Id;
 
+        // Guards Output and Errors: the pumps add lines while ExecuteAsync reads the totals.
+        public readonly Lock Gate = new();
+
         public void Add(OutputStream stream, string text)
         {
-            lock (this)
+            lock (Gate)
             {
                 (stream == OutputStream.StandardOutput ? Output : Errors).Add(text);
                 onOutput?.Invoke(new OutputLine(stream, text));
@@ -160,11 +163,11 @@ public sealed class PythonSession : IAsyncDisposable
 
                 var (value, error) = await turn.Completion.Task.WaitAsync(ct).ConfigureAwait(false);
                 PythonResult result;
-                lock (turn)
-                    result = new PythonResult(code, string.Join('\n', turn.Output), string.Join('\n', turn.Errors), value, error, turn.Clock.Elapsed);
+                lock (turn.Gate)
+                    result = new PythonResult(code, string.Join('\n', turn.Output), string.Join('\n', turn.Errors), value, turn.Clock.Elapsed);
                 return error is null
                     ? new SuccessResult<PythonResult>(result)
-                    : new ErrorResult(new PythonException(result));
+                    : new ErrorResult(new PythonException(result, error));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {

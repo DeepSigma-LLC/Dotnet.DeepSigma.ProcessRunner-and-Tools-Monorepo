@@ -215,7 +215,8 @@ public sealed class FileSearcher(IProcessRunner? runner = null)
         {
             CaseSensitivity.Insensitive => true,
             CaseSensitivity.Smart => !options.Pattern.Any(char.IsUpper),
-            _ => false,
+            CaseSensitivity.Sensitive => false,
+            _ => throw new ArgumentOutOfRangeException(nameof(options), options.Case, "Unknown CaseSensitivity value."),
         };
         if (ignoreCase) flags |= RegexOptions.IgnoreCase;
 

@@ -78,4 +78,12 @@ public class RipgrepCommandTest
         Assert.Equal(Timeout.InfiniteTimeSpan, Ripgrep.ListFiles(new FileFilter { Timeout = Timeout.InfiniteTimeSpan }).Timeout);
         Assert.Equal(TerminalCommand.DefaultTimeout, Ripgrep.Search(new SearchOptions("x")).Timeout);
     }
+
+    [Fact]
+    public void Case_EveryValueMapsToAFlag_AndAnUnknownValueIsRejected()
+    {
+        Assert.Contains("--case-sensitive", Ripgrep.Search(new SearchOptions("x") { Case = CaseSensitivity.Sensitive }).Arguments);
+        Assert.Contains("--ignore-case", Ripgrep.Search(new SearchOptions("x") { Case = CaseSensitivity.Insensitive }).Arguments);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ripgrep.Search(new SearchOptions("x") { Case = (CaseSensitivity)99 }));
+    }
 }

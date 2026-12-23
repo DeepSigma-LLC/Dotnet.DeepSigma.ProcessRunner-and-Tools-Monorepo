@@ -81,7 +81,8 @@ public sealed class PythonEnvironment(string venvPath)
         {
             PythonInstaller.Uv => true,
             PythonInstaller.Pip => false,
-            _ => PythonRunner.Uv.Tool.IsInstalled,
+            PythonInstaller.Auto => PythonRunner.Uv.Tool.IsInstalled,
+            _ => throw new ArgumentOutOfRangeException(nameof(options), options.Installer, "Unknown PythonInstaller value."),
         };
 
         List<TerminalCommand> steps = [];

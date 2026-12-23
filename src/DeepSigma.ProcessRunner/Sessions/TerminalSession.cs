@@ -25,7 +25,7 @@ public sealed class TerminalSession : IAsyncDisposable
     private readonly Task _stderrPump;
     private readonly string _promptToken;
     private readonly bool _isWindows;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
 
     private readonly StringBuilder _rawStdout = new();
     private readonly StringBuilder _rawStderr = new();
