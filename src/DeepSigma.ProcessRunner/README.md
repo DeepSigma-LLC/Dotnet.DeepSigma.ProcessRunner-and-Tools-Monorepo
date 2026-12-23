@@ -21,20 +21,38 @@ Requires .NET 11.
 ## Quick start
 
 ```csharp
-using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
-using DeepSigma.ProcessRunner.Exceptions;
-using DeepSigma.ProcessRunner.Execution;
 
 var result = await Terminal.RunAsync(TerminalCommand.Raw("git", "--version"));
 
-if (result is SuccessResult<ProcessResult> { Result: var run })
+if (result.TryGetValue(out var run))
     Console.WriteLine($"{run.StandardOutput} (exit {run.ExitCode}, {run.Duration.TotalMilliseconds:N0} ms)");
-else if (result is ErrorResult { Exception: var error })
+else if (result.TryGetError(out var error))
     Console.WriteLine($"Failed: {error.Message}");
 ```
 
-Results are `ResultMonad` values: check them with pattern matching as above. (Casts and `as` do not compile on `ResultMonad`; use `is`.)
+Results are `ResultMonad` values from `DeepSigma.Core`. Read them with `TryGetValue` and `TryGetError` as above, or with its other members:
+
+```csharp
+using DeepSigma.Core.Monads; // for Map and Bind on Task<ResultMonad<T>>
+
+if (result.IsSuccess) { /* ... */ }
+string summary = result.Match(run => $"exit {run.ExitCode}", error => $"failed: {error.Message}");
+var exitCode = result.Map(run => run.ExitCode);                  // ResultMonad<int>; an error passes through
+var output = await Terminal.RunAsync(command).Map(run => run.StandardOutput);
+```
+
+`IsError` is the opposite of `IsSuccess`. `Bind` chains a step that can itself fail.
+
+Pattern matching works too, and reads best when you test what kind of error it was (use `is`: casts and `as` do not compile on `ResultMonad`):
+
+```csharp
+using DeepSigma.Core.Monads;
+using DeepSigma.ProcessRunner.Exceptions;
+
+if (result is ErrorResult { Exception: ProcessFailedException { ExitCode: 128 } failed })
+    Console.WriteLine(failed.Result.StandardError);
+```
 
 Just want the text? `Terminal.GetOutputAsync(command)` returns the trimmed stdout as a `ResultMonad<string>`.
 
@@ -115,7 +133,8 @@ using DeepSigma.ProcessRunner.Sessions;
 
 await using var shell = TerminalSession.Start(@"C:\projects");
 await shell.ExecuteAsync("cd app");
-if (await shell.ExecuteAsync("dir") is SuccessResult<ProcessResult> { Result: var listing })
+var dir = await shell.ExecuteAsync("dir");
+if (dir.TryGetValue(out var listing))
     Console.WriteLine(listing.StandardOutput);
 ```
 

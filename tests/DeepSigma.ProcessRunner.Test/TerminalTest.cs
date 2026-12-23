@@ -15,7 +15,7 @@ public class TerminalTest
     {
         var result = await Terminal.GetOutputAsync(Shell.Run("echo deepsigma-result"), CancellationToken.None);
 
-        Assert.True(result is SuccessResult<string> { Result: "deepsigma-result" });
+        Assert.Equal("deepsigma-result", Value(result));
     }
 
     [Fact]

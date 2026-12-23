@@ -50,7 +50,7 @@ internal static partial class PythonInstallationFinder
     private static async Task<IEnumerable<string>> LauncherPathsAsync(IProcessRunner runner, CancellationToken ct)
     {
         var command = new TerminalCommand { FileName = "py", Arguments = ["-0p"] }.WithTimeout(ProbeTimeout);
-        return await runner.RunAsync(command, null, ct).ConfigureAwait(false) is SuccessResult<ProcessResult> { Result: { } run }
+        return (await runner.RunAsync(command, null, ct).ConfigureAwait(false)).TryGetValue(out var run)
             ? ParseLauncherList(run.StandardOutput)
             : [];
     }
@@ -111,10 +111,10 @@ internal static partial class PythonInstallationFinder
     private static async Task<(Version Version, string Path)?> ProbeAsync(IProcessRunner runner, string executable, CancellationToken ct)
     {
         var command = Python.Command(new ToolInfo("Python", executable), ["-c", ProbeScript]).WithTimeout(ProbeTimeout);
-        if (await runner.RunAsync(command, null, ct).ConfigureAwait(false) is not SuccessResult<ProcessResult> { Result: { } run })
-            return null; // broken or not really Python: skip it rather than fail the whole search
-
-        return ParseProbe(run.StandardOutput);
+        // A broken interpreter, or something that is not really Python: skip it rather than fail the whole search.
+        return (await runner.RunAsync(command, null, ct).ConfigureAwait(false)).TryGetValue(out var run)
+            ? ParseProbe(run.StandardOutput)
+            : null;
     }
 
     internal static (Version Version, string Path)? ParseProbe(string output)

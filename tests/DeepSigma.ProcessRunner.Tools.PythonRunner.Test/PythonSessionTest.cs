@@ -153,7 +153,7 @@ public class PythonSessionTest
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"Took {clock.Elapsed}");
         Assert.False(py.IsRunning);
-        Assert.True(afterwards is ErrorResult { Exception: InvalidOperationException });
+        Assert.IsAssignableFrom<InvalidOperationException>(Error(afterwards));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class PythonSessionTest
 
         var result = await Python.VirtualEnv(missing).StartSessionAsync(Ct);
 
-        Assert.True(result is ErrorResult { Exception: ToolNotFoundException notFound } && notFound.Message.Contains("-m venv"));
+        Assert.Contains("-m venv", Assert.IsType<ToolNotFoundException>(Error(result)).Message);
     }
 
     [Fact]

@@ -1,6 +1,5 @@
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Execution;
-using DeepSigma.ProcessRunner.Internal;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
@@ -49,8 +48,8 @@ public sealed class FileSearcher(IProcessRunner? runner = null)
                 yield return match with { Path = Relative(match.Path, options) };
         }
 
-        if (await stream.Result.ConfigureAwait(false) is ErrorResult error)
-            ExceptionDispatchInfo.Throw(error.Exception);
+        if ((await stream.Result.ConfigureAwait(false)).TryGetError(out var error))
+            ExceptionDispatchInfo.Throw(error);
     }
 
     /// <summary>

@@ -61,7 +61,7 @@ public class ProcessStreamTest
             lines.Add(line);
 
         Assert.Contains(lines, l => l.Text.Trim() == "before");
-        Assert.True(await stream.Result is ErrorResult { Exception: ProcessFailedException { ExitCode: 3 } });
+        Assert.Equal(3, Assert.IsAssignableFrom<ProcessFailedException>(Error(await stream.Result)).ExitCode);
     }
 
     [Fact]
@@ -120,6 +120,6 @@ public class ProcessStreamTest
             lines.Add(line.Text);
 
         Assert.Equal(["a", "b"], lines);
-        Assert.True(await stream.Result is SuccessResult<ProcessResult>);
+        Assert.True((await stream.Result).IsSuccess);
     }
 }

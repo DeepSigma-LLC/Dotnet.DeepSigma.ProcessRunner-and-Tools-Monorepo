@@ -49,7 +49,7 @@ var created = await PythonEnvironment.CreateAsync(".venv", new VirtualEnvOptions
     Installer = PythonInstaller.Auto,      // uv if installed, else python -m venv + pip
 });
 
-if (created is SuccessResult<PythonEnvironment> { Result: var venv })
+if (created.TryGetValue(out var venv))
     await Terminal.RunAsync(venv.Script("app.py"));
 ```
 
@@ -62,8 +62,9 @@ if (created is SuccessResult<PythonEnvironment> { Result: var venv })
 `PythonSession` keeps one interpreter running: variables, imports and loaded data persist between calls, like the Python REPL.
 
 ```csharp
-if (await PythonSession.StartAsync() is not SuccessResult<PythonSession> { Result: var py })
-    return;                                            // or venv.StartSessionAsync()
+var started = await PythonSession.StartAsync();      // or venv.StartSessionAsync()
+if (!started.TryGetValue(out var py))
+    return;
 await using var _ = py;
 
 await py.ExecuteAsync("import pandas as pd\ndf = pd.read_csv('data.csv')");

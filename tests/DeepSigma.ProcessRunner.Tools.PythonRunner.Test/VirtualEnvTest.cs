@@ -1,4 +1,5 @@
 using DeepSigma.TestSupport;
+using static DeepSigma.TestSupport.TestResults;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
@@ -35,7 +36,7 @@ public class VirtualEnvTest : IDisposable
 
         var result = await PythonEnvironment.CreateAsync(venv, options, runner: runner, ct: Ct);
 
-        Assert.True(result is SuccessResult<PythonEnvironment> { Result.Path: var path } && path == venv);
+        Assert.Equal(venv, Value(result).Path);
         Assert.Collection(runner.Commands,
             create =>
             {
@@ -95,7 +96,7 @@ public class VirtualEnvTest : IDisposable
         var result = await PythonEnvironment.CreateAsync(Path.Combine(_dir, ".venv"),
             new VirtualEnvOptions { RequirementsFile = Path.Combine(_dir, "missing.txt") }, runner: runner, ct: Ct);
 
-        Assert.True(result is ErrorResult { Exception: FileNotFoundException });
+        Assert.IsAssignableFrom<FileNotFoundException>(Error(result));
         Assert.Empty(runner.Commands);
     }
 
@@ -107,7 +108,7 @@ public class VirtualEnvTest : IDisposable
         var result = await PythonEnvironment.CreateAsync(Path.Combine(_dir, ".venv"),
             new VirtualEnvOptions { RequirementsFile = Requirements(), Installer = PythonInstaller.Pip }, runner: runner, ct: Ct);
 
-        Assert.True(result is ErrorResult { Exception: ProcessFailedException });
+        Assert.IsAssignableFrom<ProcessFailedException>(Error(result));
         Assert.Single(runner.Commands);
     }
 

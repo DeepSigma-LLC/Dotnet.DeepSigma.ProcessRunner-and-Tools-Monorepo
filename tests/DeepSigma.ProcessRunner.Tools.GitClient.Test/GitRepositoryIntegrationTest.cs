@@ -196,7 +196,7 @@ public class GitRepositoryIntegrationTest
 
         var result = await GitRepository.CloneAsync(target.Child("does-not-exist"), target.Child("copy"), ct: Ct);
 
-        Assert.True(result is ErrorResult { Exception: ProcessFailedException { ExitCode: 128 } }, $"{result}");
+        Assert.Equal(128, Assert.IsAssignableFrom<ProcessFailedException>(Error(result)).ExitCode);
     }
 
     [Fact]
@@ -207,7 +207,7 @@ public class GitRepositoryIntegrationTest
 
         var result = await new GitRepository(dir.Path).StatusAsync(Ct);
 
-        Assert.True(result is ErrorResult { Exception: ProcessFailedException { ExitCode: 128 } },
+        Assert.True(Error(result) is ProcessFailedException { ExitCode: 128 },
             $"Expected exit code 128 (is the temp directory inside a git repository?): {result}");
     }
 
@@ -303,7 +303,7 @@ public class GitRepositoryIntegrationTest
         var nothing = await repo.CommitAsync("nothing staged", ct: Ct);
         var empty = Value(await repo.CommitAsync("empty on purpose", allowEmpty: true, ct: Ct));
 
-        Assert.True(nothing is ErrorResult { Exception: ProcessFailedException { ExitCode: 1 } }, $"{nothing}");
+        Assert.Equal(1, Assert.IsAssignableFrom<ProcessFailedException>(Error(nothing)).ExitCode);
         Assert.Equal("empty on purpose", empty.Subject);
     }
 
@@ -337,8 +337,8 @@ public class GitRepositoryIntegrationTest
         Value(await second.PullAsync(GitPullMode.Rebase, ct: Ct));
         Value(await second.PushAsync(ct: Ct));
 
-        Assert.True(rejected is ErrorResult { Exception: ProcessFailedException }, $"{rejected}");
-        Assert.True(fastForward is ErrorResult { Exception: ProcessFailedException }, $"{fastForward}");
+        Assert.IsAssignableFrom<ProcessFailedException>(Error(rejected));
+        Assert.IsAssignableFrom<ProcessFailedException>(Error(fastForward));
         var log = Value(await second.LogAsync(ct: Ct));
         Assert.Equal(["on second", "on first", "initial"], log.Select(c => c.Subject));
         Assert.NotEqual(local.Hash, log[0].Hash); // rebased, so a new commit
@@ -365,6 +365,6 @@ public class GitRepositoryIntegrationTest
 
         var result = await new GitRepository(missing).StatusAsync(Ct);
 
-        Assert.True(result is ErrorResult { Exception: DirectoryNotFoundException });
+        Assert.IsAssignableFrom<DirectoryNotFoundException>(Error(result));
     }
 }

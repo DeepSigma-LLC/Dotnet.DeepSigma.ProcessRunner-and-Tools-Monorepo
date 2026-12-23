@@ -61,7 +61,7 @@ public class FileSearcherTest
 
         var result = await new FileSearcher(new FakeProcessRunner { ReturnsError = missing }).FindAsync(new SearchOptions("x"), Ct);
 
-        Assert.True(result is ErrorResult { Exception: ToolNotFoundException });
+        Assert.IsAssignableFrom<ToolNotFoundException>(Error(result));
     }
 
     [Fact]
@@ -163,7 +163,7 @@ public class FileSearcherTest
 
         var result = await new FileSearcher(runner).ReplaceAsync(new SearchOptions("(unclosed"), "x", ct: Ct);
 
-        Assert.True(result is ErrorResult { Exception: ArgumentException });
+        Assert.IsAssignableFrom<ArgumentException>(Error(result));
         Assert.Empty(runner.Commands);
     }
 

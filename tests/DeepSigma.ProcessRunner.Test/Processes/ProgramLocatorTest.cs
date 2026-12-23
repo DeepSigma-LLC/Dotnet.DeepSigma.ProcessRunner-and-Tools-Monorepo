@@ -1,6 +1,7 @@
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Processes;
 using DeepSigma.TestSupport;
+using static DeepSigma.TestSupport.TestResults;
 using System.Diagnostics;
 using Xunit;
 
@@ -17,8 +18,8 @@ public class ProgramLocatorTest
         var success = ProgramLocator.Locate(executable);
         var error = ProgramLocator.Locate(missing);
 
-        Assert.True(success is SuccessResult<string> { Result: var path } && path == executable);
-        Assert.True(error is ErrorResult { Exception: FileNotFoundException });
+        Assert.Equal(executable, Value(success));
+        Assert.IsAssignableFrom<FileNotFoundException>(Error(error));
         Assert.True(ProgramLocator.Exists(executable));
         Assert.False(ProgramLocator.Exists(missing));
     }

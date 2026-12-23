@@ -15,12 +15,21 @@ Every tool package depends on the core, so installing one brings in the other. A
 
 ## Concepts shared by every package
 
-**Results are `ResultMonad` values** (from `DeepSigma.Core`). Check them with pattern matching. Casts and `as` do not compile on `ResultMonad`, so use `is`:
+**Results are `ResultMonad` values** (from `DeepSigma.Core`). Read them with `TryGetValue` and `TryGetError`:
 
 ```csharp
-if (await repo.StatusAsync() is SuccessResult<GitStatus> { Result: var status }) { /* ... */ }
-else if (result is ErrorResult { Exception: var error }) { /* ... */ }
+var result = await repo.StatusAsync();
+if (result.TryGetValue(out var status)) { /* ... */ }
+else if (result.TryGetError(out var error)) { /* ... */ }
 ```
+
+They also have `IsSuccess`, `IsError` and `Match`, plus `Map` and `Bind` (also on `Task<ResultMonad<T>>`), so a chain of steps stops at the first error:
+
+```csharp
+var latest = await repo.LogAsync(1).Map(commits => commits[0].Subject);
+```
+
+Pattern matching works too, and reads best when testing the kind of error: `result is ErrorResult { Exception: ToolNotFoundException }`. Use `is`: casts and `as` do not compile on `ResultMonad`.
 
 **Three ways to read output**, chosen per call: the full result at the end; a callback for each line as it arrives (`onOutput:`); or `await foreach` over `Terminal.Stream(command).Lines`.
 

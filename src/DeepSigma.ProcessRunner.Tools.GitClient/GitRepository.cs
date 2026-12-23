@@ -2,7 +2,6 @@ using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner;
 using DeepSigma.ProcessRunner.Exceptions;
 using DeepSigma.ProcessRunner.Execution;
-using DeepSigma.ProcessRunner.Internal;
 
 namespace DeepSigma.ProcessRunner.Tools.GitClient;
 
@@ -112,14 +111,12 @@ public sealed class GitRepository(string path, IProcessRunner? runner = null)
     /// <param name="ct">Cancels the call. Cancellation throws <see cref="OperationCanceledException"/>.</param>
     /// <returns>The new commit, or an error: <see cref="ProcessFailedException"/> with exit code 1 when nothing is
     /// staged, or 128 when git has no user name and email configured.</returns>
-    public async Task<ResultMonad<GitCommit>> CommitAsync(string message, bool allowEmpty = false, CancellationToken ct = default)
+    public Task<ResultMonad<GitCommit>> CommitAsync(string message, bool allowEmpty = false, CancellationToken ct = default)
     {
         var commit = Git.Commit(message, allowEmpty); // validates before anything runs
-        if (await RunAsync(commit, ct).ConfigureAwait(false) is ErrorResult failed)
-            return failed;
-
-        return (await LogAsync(1, ct).ConfigureAwait(false)).Bind<IReadOnlyList<GitCommit>, GitCommit>(commits =>
-            commits.Count == 1
+        return RunAsync(commit, ct)
+            .Bind(_ => LogAsync(1, ct))
+            .Bind<IReadOnlyList<GitCommit>, GitCommit>(commits => commits.Count == 1
                 ? new SuccessResult<GitCommit>(commits[0])
                 : new ErrorResult(new InvalidOperationException("git reported a commit, but the log is empty.")));
     }

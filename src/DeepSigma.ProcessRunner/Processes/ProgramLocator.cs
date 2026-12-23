@@ -39,7 +39,7 @@ public static class ProgramLocator
     /// </summary>
     /// <param name="program">The name or path of the program.</param>
     /// <returns><see langword="true"/> if the program is located; otherwise, <see langword="false"/>.</returns>
-    public static bool Exists(string program) => Locate(program) is SuccessResult<string>;
+    public static bool Exists(string program) => Locate(program).IsSuccess;
 
     /// <summary>
     /// EVERY match on PATH, in resolution order. The one that wins is [0].

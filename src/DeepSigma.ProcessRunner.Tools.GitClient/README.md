@@ -15,19 +15,20 @@ Requires git on PATH. If it is missing, commands fail with `ToolNotFoundExceptio
 ## Status and history
 
 ```csharp
-using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Tools.GitClient;
 
 var repo = new GitRepository(@"C:\code\my-repo");   // the root or any folder inside it
 
-if (await repo.StatusAsync() is SuccessResult<GitStatus> { Result: var status })
+var statusResult = await repo.StatusAsync();
+if (statusResult.TryGetValue(out var status))
 {
     Console.WriteLine($"{status.Branch.Name} -> {status.Branch.Upstream} (+{status.Branch.Ahead} -{status.Branch.Behind})");
     foreach (var change in status.Changes)
         Console.WriteLine($"{change.Staged,-10} {change.Unstaged,-10} {change.Path}");
 }
 
-if (await repo.LogAsync(maxCount: 10) is SuccessResult<IReadOnlyList<GitCommit>> { Result: var commits })
+var log = await repo.LogAsync(maxCount: 10);
+if (log.TryGetValue(out var commits))
     foreach (var commit in commits)
         Console.WriteLine($"{commit.ShortHash} {commit.AuthoredAt:d} {commit.AuthorName}: {commit.Subject}");
 ```
@@ -51,7 +52,7 @@ var cloned = await GitRepository.CloneAsync(
     timeout: TimeSpan.FromHours(1),                // default 30 minutes
     onOutput: line => Console.WriteLine(line.Text)); // git's progress, as it happens
 
-if (cloned is SuccessResult<GitRepository> { Result: var clone })
+if (cloned.TryGetValue(out var clone))
     Console.WriteLine($"Cloned to {clone.Path}");
 ```
 
@@ -60,16 +61,17 @@ if (cloned is SuccessResult<GitRepository> { Result: var clone })
 ## Creating, staging, committing, pulling and pushing
 
 ```csharp
-var repo = await GitRepository.InitAsync(@"C:\code\new-repo", initialBranch: "main"); // creates the folder if missing
+var init = await GitRepository.InitAsync(@"C:\code\new-repo", initialBranch: "main"); // creates the folder if missing
 
-if (repo is SuccessResult<GitRepository> { Result: var r })
+if (init.TryGetValue(out var repo))
 {
-    await r.AddAsync("README.md");                 // or AddAsync(["a.txt", "src"]), or AddAllAsync()
-    if (await r.CommitAsync("Add readme\n\nLonger description.") is SuccessResult<GitCommit> { Result: var commit })
-        Console.WriteLine($"Committed {commit.ShortHash}");
+    await repo.AddAsync("README.md");              // or AddAsync(["a.txt", "src"]), or AddAllAsync()
+    var commit = await repo.CommitAsync("Add readme\n\nLonger description.");
+    if (commit.TryGetValue(out var created))
+        Console.WriteLine($"Committed {created.ShortHash}");
 
-    await r.PullAsync();                            // fast-forward only by default
-    await r.PushAsync("origin", "main", setUpstream: true);
+    await repo.PullAsync();                        // fast-forward only by default
+    await repo.PushAsync("origin", "main", setUpstream: true);
 }
 ```
 

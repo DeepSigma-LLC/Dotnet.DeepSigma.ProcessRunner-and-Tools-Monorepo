@@ -28,7 +28,8 @@ await foreach (var match in FileSearcher.Default.SearchAsync(search))
     Console.WriteLine($"{match.Path}:{match.LineNumber}:{match.Column}  {match.LineText}");
 
 // Or collect everything.
-if (await FileSearcher.Default.FindAsync(search) is SuccessResult<IReadOnlyList<SearchMatch>> { Result: var matches })
+var found = await FileSearcher.Default.FindAsync(search);
+if (found.TryGetValue(out var matches))
     Console.WriteLine($"{matches.Count} matching lines");
 ```
 
@@ -58,7 +59,7 @@ var preview = await FileSearcher.Default.ReplaceAsync(
     replacement: "${1}(",
     dryRun: true);                       // report what would change; write nothing
 
-if (preview is SuccessResult<IReadOnlyList<FileReplacement>> { Result: var files })
+if (preview.TryGetValue(out var files))
     foreach (var file in files)
         Console.WriteLine(file.Skipped ? $"skipped {file.Path}: {file.SkippedReason}" : $"{file.Replacements} in {file.Path}");
 ```

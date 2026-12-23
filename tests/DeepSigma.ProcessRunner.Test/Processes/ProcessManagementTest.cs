@@ -1,4 +1,5 @@
 using DeepSigma.TestSupport;
+using static DeepSigma.TestSupport.TestResults;
 using DeepSigma.Core.Monads;
 using DeepSigma.ProcessRunner.Processes;
 using System.Diagnostics;
@@ -23,8 +24,7 @@ public class ProcessManagementTest
 
         var result = ProcessManagement.GetProcessesByName(self.ProcessName);
 
-        Assert.True(result is SuccessResult<IReadOnlyList<ProcessInfo>> { Result: { } list }
-            && list.Any(p => p.Id == Environment.ProcessId));
+        Assert.Contains(Value(result), p => p.Id == Environment.ProcessId);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class ProcessManagementTest
     {
         var result = ProcessManagement.GetProcessesByName(" ");
 
-        Assert.True(result is ErrorResult { Exception: ArgumentException });
+        Assert.IsAssignableFrom<ArgumentException>(Error(result));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class ProcessManagementTest
         var none = ProcessManagement.KillProcessesByName($"dsnone{Guid.NewGuid():N}"[..14]);
         var empty = ProcessManagement.KillProcessesByName("");
 
-        Assert.True(none is SuccessResult<int> { Result: 0 });
+        Assert.Equal(0, Value(none));
         var exceptions = empty switch
         {
             ErrorResults errors => errors.Exceptions,
@@ -58,12 +58,12 @@ public class ProcessManagementTest
         // Other processes with the same name (e.g. other test hosts) may legitimately be killed,
         // so only run where that cannot happen: a name nothing else shares.
         Assert.SkipWhen(
-            ProcessManagement.GetProcessesByName(self.ProcessName) is SuccessResult<IReadOnlyList<ProcessInfo>> { Result.Count: > 1 },
+            ProcessManagement.GetProcessesByName(self.ProcessName).TryGetValue(out var sameName) && sameName.Count > 1,
             "Another process shares this test host's name.");
 
         var result = ProcessManagement.KillProcessesByName(self.ProcessName);
 
-        Assert.True(result is SuccessResult<int> { Result: 0 });
+        Assert.Equal(0, Value(result));
     }
 
     [Fact]
@@ -90,11 +90,11 @@ public class ProcessManagementTest
         using var parent = Process.Start(psi)!;
         try
         {
-            await WaitUntilAsync(() => ProcessManagement.GetProcessesByName(name) is SuccessResult<IReadOnlyList<ProcessInfo>> { Result.Count: 1 });
+            await WaitUntilAsync(() => ProcessManagement.GetProcessesByName(name).TryGetValue(out var found) && found.Count == 1);
 
             var result = ProcessManagement.KillProcessesByName(name);
 
-            Assert.True(result is SuccessResult<int> { Result: 1 }, $"Unexpected result: {result}");
+            Assert.Equal(1, Value(result));
             Assert.True(parent.HasExited);
             var drained = parent.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
             Assert.Same(drained, await Task.WhenAny(drained, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)));

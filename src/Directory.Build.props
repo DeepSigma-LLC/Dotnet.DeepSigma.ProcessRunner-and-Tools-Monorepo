@@ -17,9 +17,4 @@
     <None Include="$(MSBuildThisFileDirectory)../assets/DeepSigma.png" Pack="true" PackagePath="\" Visible="false" />
     <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
-
-  <!-- Internal helpers shared by every package (see src/Shared). -->
-  <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" LinkBase="Shared" />
-  </ItemGroup>
 </Project>

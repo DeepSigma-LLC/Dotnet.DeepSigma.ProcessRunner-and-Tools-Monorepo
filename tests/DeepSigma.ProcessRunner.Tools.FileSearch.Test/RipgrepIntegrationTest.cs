@@ -69,7 +69,7 @@ public class RipgrepIntegrationTest
 
         var result = await FileSearcher.Default.FindAsync(new SearchOptions("(unclosed") { WorkingDirectory = dir.Path }, Ct);
 
-        Assert.True(result is ErrorResult { Exception: ProcessFailedException { ExitCode: 2 } });
+        Assert.Equal(2, Assert.IsAssignableFrom<ProcessFailedException>(Error(result)).ExitCode);
     }
 
     [Fact]
